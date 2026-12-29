@@ -49,6 +49,7 @@ namespace CharacterCreator
 			List<V3>[] byBone = VerticesByBone(rig, model);
 			if (byBone == null)
 				return null;
+			Seat(rig, byBone);
 			var legs = new List<LimbProfile>();
 			foreach (Rig.Leg leg in rig.Legs)
 			{
@@ -97,6 +98,40 @@ namespace CharacterCreator
 				sure += w;
 			}
 			return sure > 0 ? sum / sure : 0;
+		}
+
+		/// <summary>Measures what the body rests on: its back at the hips and the ribcage, and the thighs' undersides, which are their backs as it stands.</summary>
+		static void Seat(Rig rig, List<V3>[] byBone)
+		{
+			V3 pelvis = rig.BindPw[rig.Pelvis];
+			var back = new List<double>();
+			var hips = new List<V3>(byBone[rig.Pelvis]);
+			hips.AddRange(byBone[rig.SpineBones[0]]);
+			foreach (V3 v in hips)
+				back.Add(v.Z - pelvis.Z);
+			double down = 0;
+			foreach (Rig.Leg leg in rig.Legs)
+			{
+				V3 hip = rig.BindPw[leg.Thigh];
+				List<double> under = byBone[leg.Thigh].ConvertAll(v => pelvis.Y - hip.Y + v.Z - hip.Z);
+				if (under.Count == 0)
+					return;
+				down += Percentile(under, 0.95) / rig.Legs.Length;
+			}
+			var ribs = new List<V3>(byBone[rig.Ribcage]);
+			ribs.AddRange(byBone[rig.SpineBones[3]]);
+			List<double> upper = ribs.ConvertAll(v => v.Z - rig.BindPw[rig.Ribcage].Z);
+			if (back.Count == 0 || upper.Count == 0)
+				return;
+			rig.RibBack = Percentile(upper, 0.98);
+			rig.SeatBack = Percentile(back, 0.98);
+			rig.SeatDown = down;
+		}
+
+		static double Percentile(List<double> values, double share)
+		{
+			values.Sort();
+			return values[(int)(share * (values.Count - 1))];
 		}
 
 		static LimbProfile Profile(Rig rig, int bone, int tip, List<V3> points)

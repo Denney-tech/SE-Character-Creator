@@ -29,6 +29,9 @@ namespace CharacterCreator
 		const double MaxHipShift = 0.20; // m: the most the hips move towards a ladder's rungs
 		const double MaxLean = 12 * Math.PI / 180;     // the most the chest leans towards a hand's target
 		const double MaxShoulder = 25 * Math.PI / 180; // ... and a shoulder blade comes forward
+		const double SuitBack = 0.166;   // m: how far the game's suit reaches behind the pelvis' pivot; its seats and beds are made for it
+		const double SuitRibBack = 0.11; // m: ... behind the ribcage's
+		const double SuitDown = 0.178;   // m: ... and below the pelvis' when it sits
 		const double ReachShare = 0.98;  // of an arm's straight length, the most IK asks of it
 
 		static readonly double[] NeckShare = { 0.3, 0.6, 0.9, 1.0 };   // cumulative share of the gaze turn: Neck, Neck2, Neck3, Head
@@ -120,6 +123,8 @@ namespace CharacterCreator
 				SplitNeck();
 			if (s.Posture > 0)
 				EasePosture(s.Posture);
+			if (!m_onLadder && m_anchor > 1e-3 && !double.IsNaN(r.SeatBack))
+				Settle();
 			if (s.ArmIk && m_anchor > 1e-3)
 				Reach(ladder);
 			if (s.Neck)
@@ -152,6 +157,33 @@ namespace CharacterCreator
 		{
 			V3 step = (b - a) * f;
 			return a + (step * Math.Min(1, most / Math.Max(step.Length, 1e-9)));
+		}
+
+		/// <summary>
+		/// Seated or lying, the body rests where the game's suit does: its back (hips or upper back, whichever touches first)
+		/// on the seat's back or the mattress, the undersides of its thighs on the seat. With straight legs (lying, or in a
+		/// cockpit one stands in) it keeps its own hip height along the body.
+		/// </summary>
+		void Settle()
+		{
+			Rig r = Rig;
+			M3 turn = m_worldRef[r.Pelvis] * r.BindRw[r.Pelvis].T;
+			V3 up = turn * new V3(0, 1, 0);
+			V3 back = turn * new V3(0, 0, 1);
+			double raised = 0;
+			foreach (Rig.Leg leg in r.Legs)
+				raised += 1 + V3.Dot((m_atRef[leg.Calf] - m_atRef[leg.Thigh]).Normalized, up);
+			double sits = Math.Min(1, Math.Max(0, ((raised / r.Legs.Length) - 0.2) / 0.5));
+			sits *= sits * (3 - (2 * sits));
+			double high = (r.Delta[r.Pelvis].Y * (1 - sits)) - ((SuitDown - r.SeatDown) * sits);
+			r.Fk(m_local, m_t, m_world, m_at);
+			V3 spineRef = m_atRef[r.Ribcage] - m_atRef[r.Pelvis];
+			V3 spine = m_at[r.Ribcage] - m_at[r.Pelvis];
+			double behind = Math.Min(SuitBack - r.SeatBack, V3.Dot(spineRef - spine, back) + SuitRibBack - r.RibBack);
+			V3 rest = m_atRef[r.Pelvis] + (up * high) + (back * behind);
+			int parent = r.Parent[r.Pelvis];
+			M3 parentW = parent < 0 ? M3.Identity : m_world[parent];
+			m_t[r.Pelvis] += parentW.T * ((rest - m_at[r.Pelvis]) * m_anchor);
 		}
 
 		/// <summary>The neck's one bend over three joints: the same end direction.</summary>

@@ -51,6 +51,14 @@ namespace CharacterCreator
 		/// <summary>The thighs' and calves' shapes, for the contact step; null when the model's mesh wasn't found.</summary>
 		public LimbProfile[] LegProfiles;
 
+		/// <summary>
+		/// What the model rests on when it sits or lies, clothes included: how far it reaches behind the pelvis' pivot, and below
+		/// it with the thighs raised; and how far its upper back reaches behind the ribcage's pivot. NaN when the mesh wasn't found.
+		/// </summary>
+		public double SeatBack = double.NaN;
+		public double SeatDown = double.NaN;
+		public double RibBack = double.NaN;
+
 		/// <summary>The model's long hair; null when it has none.</summary>
 		public HairShape Hair;
 
