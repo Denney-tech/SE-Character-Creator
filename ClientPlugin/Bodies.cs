@@ -36,6 +36,7 @@ namespace CharacterCreator
 		static readonly Dictionary<string, Presets> s_mods = new Dictionary<string, Presets>(StringComparer.OrdinalIgnoreCase);
 		static readonly HashSet<string> s_failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		static readonly HashSet<string> s_used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);    // this game run
+		static readonly HashSet<string> s_pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // being made or loaded
 		static readonly Dictionary<string, string[]> s_textures = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase); // each model's painted ones
 		static List<string> s_addOns;       // this world's; null until asked for
 		static bool s_patchFailed;
@@ -122,6 +123,19 @@ namespace CharacterCreator
 				if (!there || painted > 0)
 					MyLog.Default.WriteLine("CharacterCreator: made " + what + " in " + watch.ElapsedMilliseconds + " ms (" + painted + " textures in " + paint + " ms): " + path);
 			}
+		}
+
+		/// <summary>Keeps this model's file, which may not be there yet, until Unpin: it is being made or loaded.</summary>
+		public static void Pin(string path)
+		{
+			lock (s_lock)
+				s_pinned.Add(path);
+		}
+
+		public static void Unpin(string path)
+		{
+			lock (s_lock)
+				s_pinned.Remove(path);
 		}
 
 		/// <summary>A model made by Make is on a character now. One that lasts is kept on disk while the game runs.</summary>
@@ -257,14 +271,17 @@ namespace CharacterCreator
 		/// <summary>Deletes the longest unused models and textures beyond what is kept, never one used in this game run.</summary>
 		static void Prune()
 		{
+			var models = new HashSet<string>(s_used, StringComparer.OrdinalIgnoreCase);
+			models.UnionWith(s_pinned);
+			Prune(CacheFolder, "*.mwm", KeepModels, models);
 			var textures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			// Locked until the files are gone: Make lists a model's textures here before it looks for their files.
 			lock (s_textures)
 			{
 				foreach (string[] t in s_textures.Values)
 					textures.UnionWith(t);
+				Prune(TextureFolder, "*.dds", KeepTextures, textures);
 			}
-			Prune(CacheFolder, "*.mwm", KeepModels, s_used);
-			Prune(TextureFolder, "*.dds", KeepTextures, textures);
 		}
 
 		static void Prune(string folder, string pattern, int keep, HashSet<string> used)

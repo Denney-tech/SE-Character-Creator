@@ -115,9 +115,12 @@ namespace CharacterCreator
 				string control = Required(e, "Control", path);
 				if (!look.m_choices.TryGetValue(control, out List<Choice> list))
 					look.m_choices.Add(control, list = new List<Choice>());
+				int id = (int)Number(e, "Id", path);
+				if (list.Exists(o => o.Id == id))
+					throw new InvalidDataException(path + ": " + control + " " + id + " is there twice");
 				list.Add(new Choice
 				{
-					Id = (int)Number(e, "Id", path),
+					Id = id,
 					Label = Required(e, "Label", path),
 					Material = (string)e.Attribute("Material"),
 					Picture = look.Picture(e, folder, path, required: false),

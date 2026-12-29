@@ -93,7 +93,7 @@ namespace CharacterCreator
 			V3 v = V3.Cross(a, b);
 			double s = v.Length, c = V3.Dot(a, b);
 			if (s < 1e-9)
-				return Identity;
+				return c < 0 ? FromRotVec(V3.Across(a) * Math.PI) : Identity;
 			return FromRotVec(v * (Math.Atan2(s, c) / s));
 		}
 

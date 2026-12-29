@@ -37,7 +37,10 @@ def main(kit_dir, baked, ref):
     normals = kit.read_model.normals
     shown = {name for name, _ in parts}                       # the bake drops styles that aren't chosen, keeping the order
     _, _, tparts, _, _, _ = kit.read_model(os.path.join(kit_dir, "Template.mwm"), cache)
+    ours = {name for name, _ in tparts}
     src = src[np.unique(np.concatenate([idx for name, idx in tparts if name in shown]))]
+    kept = np.unique(np.concatenate([idx for name, idx in parts if name in ours]))     # without the hair the bake plants or adds
+    pos, normals = pos[kept], normals[kept]
     rpos, ruv, rparts, rbones, _, _ = kit.read_model(os.path.join(ref, "model.mwm"), cache)
     rnormals = kit.read_model.normals
     scene, objects, uvs = kit.read_scene(os.path.join(ref, "scene.npz"))

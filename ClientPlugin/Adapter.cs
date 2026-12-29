@@ -439,6 +439,8 @@ namespace CharacterCreator
 				side = m_at[mid] - sh;
 				side -= u * V3.Dot(side, u);
 			}
+			if (side.Length < 1e-6)
+				side = V3.Across(u);        // a straight limb with the pole on its line: any side bends it
 			side = side.Normalized;
 			double cosA = ((a * a) + (d * d) - (b * b)) / (2 * a * d);
 			V3 joint = sh + (((u * cosA) + (side * Math.Sqrt(Math.Max(0.0, 1 - (cosA * cosA))))) * a);

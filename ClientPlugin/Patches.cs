@@ -21,20 +21,21 @@ namespace CharacterCreator
 	/// </summary>
 	public static class Patches
 	{
-		static readonly AccessTools.FieldRef<MyAnimationTreeNodeTrack, int[]> s_mapping =
-			AccessTools.FieldRefAccess<MyAnimationTreeNodeTrack, int[]>("m_boneIndicesMapping");
-		static readonly AccessTools.FieldRef<MyAnimationTreeNodeTrack, MyAnimationClip> s_clip =
-			AccessTools.FieldRefAccess<MyAnimationTreeNodeTrack, MyAnimationClip>("m_animationClip");
-
 		static readonly ConditionalWeakTable<MyAnimationController, Entry> s_entries = new ConditionalWeakTable<MyAnimationController, Entry>();
 		static readonly object s_lock = new object();
 		static ConditionalWeakTable<MyModel, Rig> s_rigs = new ConditionalWeakTable<MyModel, Rig>();
 		static bool s_tracksPatched;
 
+		// found in ApplyTracks, so that a game without them loses that hook only
+		static AccessTools.FieldRef<MyAnimationTreeNodeTrack, int[]> s_mapping;
+		static AccessTools.FieldRef<MyAnimationTreeNodeTrack, MyAnimationClip> s_clip;
+
 		public static Settings Settings { get; set; } = new Settings();
 
 		public static void ApplyTracks(Harmony h)
 		{
+			s_mapping = AccessTools.FieldRefAccess<MyAnimationTreeNodeTrack, int[]>("m_boneIndicesMapping");
+			s_clip = AccessTools.FieldRefAccess<MyAnimationTreeNodeTrack, MyAnimationClip>("m_animationClip");
 			h.Patch(
 				AccessTools.Method(typeof(MyAnimationTreeNodeTrack), nameof(MyAnimationTreeNodeTrack.Update)),
 				postfix: new HarmonyMethod(typeof(Patches), nameof(TrackPostfix)));

@@ -571,26 +571,44 @@ namespace CharacterCreator
 				name = name?.Trim();
 				if (string.IsNullOrEmpty(name))
 					return;
-				m_appearance.PresetsOf(m_kit.Name)[name] = new Dictionary<string, float>(m_values, StringComparer.OrdinalIgnoreCase);
+				SortedDictionary<string, Dictionary<string, float>> presets = m_appearance.PresetsOf(m_kit.Name);
+				presets.TryGetValue(name, out Dictionary<string, float> before);
+				presets[name] = new Dictionary<string, float>(m_values, StringComparer.OrdinalIgnoreCase);
 				if (Store())
 					FillPresets(new Choice { Name = name, Own = true });
+				else if (before != null)
+					presets[name] = before;
+				else
+					presets.Remove(name);
 			};
 			MyGuiSandbox.AddScreen(dialog);
 		}
 
 		void OnDelete(MyGuiControlButton button)
 		{
-			if (m_selected != null && m_selected.Own && m_appearance.PresetsOf(m_kit.Name).Remove(m_selected.Name) && Store())
+			SortedDictionary<string, Dictionary<string, float>> presets = m_appearance.PresetsOf(m_kit.Name);
+			if (m_selected == null || !m_selected.Own || !presets.TryGetValue(m_selected.Name, out Dictionary<string, float> before))
+				return;
+			presets.Remove(m_selected.Name);
+			if (Store())
 				FillPresets(null);
+			else
+				presets[m_selected.Name] = before;
 		}
 
 		void OnOk(MyGuiControlButton button)
 		{
+			IDictionary<string, float> before = m_appearance.Body(m_kit.Name);
 			m_appearance.SetBody(m_kit.Name, m_values);
 			if (Store())
 				CloseScreen();
+			else if (before != null)
+				m_appearance.SetBody(m_kit.Name, before);
+			else
+				m_appearance.ForgetBody(m_kit.Name);
 		}
 
+		/// <summary>Writes the player's file; false when that failed, and the caller takes its change back.</summary>
 		bool Store()
 		{
 			try

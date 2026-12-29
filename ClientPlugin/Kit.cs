@@ -97,7 +97,7 @@ namespace CharacterCreator
 			foreach (string f in files)
 			{
 				var info = new FileInfo(f);
-				text.Append(info.Length).Append('/').Append(info.LastWriteTimeUtc.Ticks).Append(';');
+				text.Append(info.Name).Append('/').Append(info.Length).Append('/').Append(info.LastWriteTimeUtc.Ticks).Append(';');
 			}
 			return Hash(text.ToString());
 		}

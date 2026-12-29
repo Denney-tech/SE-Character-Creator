@@ -22,7 +22,7 @@ namespace CharacterCreator
 	public static class Baker
 	{
 		/// <summary>Bumped whenever a bake's output changes for the same inputs, so older cached models are not reused.</summary>
-		public const int BakeVersion = 9;
+		public const int BakeVersion = 10;
 
 		/// <summary>
 		/// A file name for this kit and these values; the same inputs always give the same name. The mod's folder
@@ -143,13 +143,11 @@ namespace CharacterCreator
 			var tangents = (Byte4[])tags["Tangents"];
 			var binormals = (Byte4[])tags["Binormals"];
 			var outPos = new HalfVector4[vertices.Length];
-			var box = BoundingBox.CreateInvalid();
 			for (int v = 0; v < vertices.Length; v++)
 			{
 				int s = source[v];
 				Vector3 p = newPos[s];
 				outPos[v] = PositionPacker.PackPosition(ref p);
-				box.Include(p);
 				Quaternion turn = Between(n0[s], n1[s]);
 				normals[v] = Turn(normals[v], turn);
 				tangents[v] = Turn(tangents[v], turn);
@@ -158,22 +156,6 @@ namespace CharacterCreator
 			if (hair != null && hair.Round)
 				Round(parts.FindAll(p => p.GetMaterialName() == hair.Material), source, newPos, normals);
 			tags["Vertices"] = outPos;
-			tags["BoundingBox"] = box;
-			float radius = 0;
-			Vector3 centre = box.Center;
-			for (int s = 0; s < newPos.Length; s++)
-			{
-				if (seen[s]) // some source vertices have no face, so no place in the model
-					radius = Math.Max(radius, Vector3.Distance(newPos[s], centre));
-			}
-			tags["BoundingSphere"] = new BoundingSphere(centre, radius);
-			if (tags.TryGetValue("ModelInfo", out object info) && info is MyModelInfo mi)
-				tags["ModelInfo"] = new MyModelInfo(indices.Count / 3, vertices.Length, box.Size);
-
-			var bvh = new GImpactQuantizedBvh(new Triangles(outPos, indices));
-			bvh.BuildSet();
-			tags["ModelBvh"] = bvh;
-
 			MoveBones((MyModelBone[])tags["Bones"], shapes.Bones, bones);
 			MoveDummies((Dictionary<string, MyModelDummy>)tags["Dummies"], shapes.Dummies, dummies);
 			Look.Hang hang = null;
@@ -195,6 +177,7 @@ namespace CharacterCreator
 			Look.Choice brows = kit.Look.Chosen(Look.Brows, values);
 			if (kit.Look.PlantedBrows(brows))
 				kit.Look.Undercoat.Grow(tags, parts, source, newPos, outward, BeardCards.Brows + brows.Id, 1, BeardCards.BrowMaterial, plain);
+			Measure(tags, parts);
 			Dress(parts, textures);
 			RootTextures(parts, kit.ModRoot, portable);
 
@@ -204,6 +187,30 @@ namespace CharacterCreator
 			if (File.Exists(path))
 				File.Delete(path);
 			File.Move(tmp, path);
+		}
+
+		/// <summary>Works out the model's bounds, counts and triangle tree, once everything is in it.</summary>
+		static void Measure(Dictionary<string, object> tags, List<MyMeshPartInfo> parts)
+		{
+			var vertices = (HalfVector4[])tags["Vertices"];
+			var indices = new List<int>();
+			foreach (MyMeshPartInfo part in parts)
+				indices.AddRange(part.m_indices);
+			Vector3[] at = Array.ConvertAll(vertices, v => PositionPacker.UnpackPosition(ref v));
+			BoundingBox box = BoundingBox.CreateInvalid();
+			foreach (Vector3 p in at)
+				box.Include(p);
+			Vector3 centre = box.Center;
+			float radius = 0;
+			foreach (Vector3 p in at)
+				radius = Math.Max(radius, Vector3.Distance(p, centre));
+			tags["BoundingBox"] = box;
+			tags["BoundingSphere"] = new BoundingSphere(centre, radius);
+			if (tags.TryGetValue("ModelInfo", out object info) && info is MyModelInfo)
+				tags["ModelInfo"] = new MyModelInfo(indices.Count / 3, vertices.Length, box.Size);
+			var bvh = new GImpactQuantizedBvh(new Triangles(vertices, indices));
+			bvh.BuildSet();
+			tags["ModelBvh"] = bvh;
 		}
 
 		/// <summary>
@@ -277,8 +284,8 @@ namespace CharacterCreator
 		/// </summary>
 		static void Round(List<MyMeshPartInfo> parts, int[] source, Vector3[] at, Byte4[] normals)
 		{
-			var vertices = new HashSet<int>();
 			var box = BoundingBox.CreateInvalid();
+			var vertices = new HashSet<int>();
 			foreach (MyMeshPartInfo part in parts)
 			{
 				foreach (int v in part.m_indices)

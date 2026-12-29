@@ -77,6 +77,8 @@ namespace CharacterCreator
 
 		public void SetBody(string kit, IDictionary<string, float> values) => m_bodies[kit] = new Dictionary<string, float>(values, StringComparer.OrdinalIgnoreCase);
 
+		public void ForgetBody(string kit) => m_bodies.Remove(kit);
+
 		/// <summary>The player's own presets for a kit, by name.</summary>
 		public SortedDictionary<string, Dictionary<string, float>> PresetsOf(string kit)
 		{

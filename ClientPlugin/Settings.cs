@@ -30,7 +30,7 @@ namespace CharacterCreator
 			foreach (string item in text.Split(','))
 			{
 				string[] kv = item.Split('=');
-				if (kv.Length != 2 || !double.TryParse(kv[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+				if (kv.Length != 2 || !double.TryParse(kv[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) || double.IsNaN(v) || double.IsInfinity(v))
 					continue;
 				switch (kv[0].Trim().ToLowerInvariant())
 				{

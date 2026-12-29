@@ -44,6 +44,9 @@ namespace CharacterCreator
 
 		public static V3 Cross(V3 a, V3 b) => new V3((a.Y * b.Z) - (a.Z * b.Y), (a.Z * b.X) - (a.X * b.Z), (a.X * b.Y) - (a.Y * b.X));
 
+		/// <summary>A direction at right angles to v, always the same for the same v.</summary>
+		public static V3 Across(V3 v) => Cross(v, Math.Abs(v.X) < 0.6 * v.Length ? new V3(1, 0, 0) : new V3(0, 1, 0)).Normalized;
+
 		public static V3 From(Vector3 v) => new V3(v.X, v.Y, v.Z);
 
 		public Vector3 ToVector3() => new Vector3((float)X, (float)Y, (float)Z);

@@ -16,7 +16,7 @@ namespace CharacterCreator
 	public static class Paint
 	{
 		/// <summary>Bumped whenever the same inputs give another picture.</summary>
-		const int PaintVersion = 3;
+		const int PaintVersion = 4;
 
 		const string AlphaSlot = "AlphamaskTexture";
 
@@ -46,7 +46,7 @@ namespace CharacterCreator
 					if (c.Name.StartsWith("skin-", StringComparison.Ordinal))
 						names.Add(c.Name);
 				}
-				if (look.Skins.Exists(s => s.Scalp != null))
+				if (look.Skins.Exists(s => s.Scalp != null) || look.Chosen(Look.Brows, values)?.OnSkin != null || look.Chosen(Look.Beard, values)?.Picture != null)
 					names.AddRange(s_hairColour);
 				foreach (string m in s_makeup)
 				{

@@ -64,6 +64,8 @@ namespace CharacterCreator
 				foreach (XElement c in e.Elements("Control"))
 				{
 					bool limited = c.Attribute("Low") != null;
+					if (limited && Number(c, "Low", path) > Number(c, "High", path))
+						throw new InvalidDataException(path + ": " + g.Name + "'s range for " + Text(c, "Name", path) + " is the wrong way round");
 					g.m_ranges.Add(Text(c, "Name", path), new Range
 					{
 						Start = c.Attribute("Start") != null ? Number(c, "Start", path) : (float?)null,

@@ -136,9 +136,10 @@ namespace CharacterCreator
 				gb += y * z;
 				bb += z * z;
 			}
-			float dr = 1;
-			float dg = 1;
-			float db = 1;
+			// from the channel that varies most, which can't be at right angles to that direction as a fixed start can
+			float dr = rr >= gg && rr >= bb ? 1 : 0;
+			float dg = dr == 0 && gg >= bb ? 1 : 0;
+			float db = 1 - dr - dg;
 			// towards the direction of greatest spread
 			for (int step = 0; step < 4; step++)
 			{

@@ -15,6 +15,7 @@ param(
     [string]$Bin64 = "C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers\Bin64"
 )
 $ErrorActionPreference = "Stop"
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)     # before the folder changes
 [Environment]::CurrentDirectory = $Bin64
 foreach ($d in "VRage.dll", "VRage.Library.dll", "VRage.Math.dll", "VRage.Render.dll") {
     [void][Reflection.Assembly]::LoadFrom((Join-Path $Bin64 $d))

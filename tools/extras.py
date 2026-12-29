@@ -230,10 +230,22 @@ def credits_(path):
 
 
 def main(kits, clothes, out, *bases):
-    if os.path.exists(out):
-        if not os.path.isdir(os.path.join(out, "CharacterCreator", "Extras")):
-            raise SystemExit("error: %s is there and is not this mod" % out)
-        shutil.rmtree(out)
+    """Builds beside OUT and takes its place only when all of it is done."""
+    out = os.path.normpath(out)
+    if os.path.exists(out) and not os.path.isdir(os.path.join(out, "CharacterCreator", "Extras")):
+        raise SystemExit("error: %s is there and is not this mod" % out)
+    work = tempfile.mkdtemp(prefix=os.path.basename(out) + "_", dir=os.path.dirname(out) or ".")
+    try:
+        build(kits, clothes, work, *bases)
+        if os.path.exists(out):
+            shutil.rmtree(out)
+        os.rename(work, out)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    print("wrote %s: %.0f MB" % (out, sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(out) for f in fs) / 1e6))
+
+
+def build(kits, clothes, out, *bases):
     root = os.path.join(out, "CharacterCreator", "Extras")
     pictures = os.path.join(root, "Pictures")
     os.makedirs(pictures)
@@ -286,7 +298,6 @@ def main(kits, clothes, out, *bases):
         os.makedirs(os.path.join(root, name), exist_ok=True)
         with open(os.path.join(root, name, "Look.xml"), "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
-    print("wrote %s: %.0f MB" % (out, sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(out) for f in fs) / 1e6))
 
 
 def beards(add, folder, base, out, clothes, body):

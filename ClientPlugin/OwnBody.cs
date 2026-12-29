@@ -203,6 +203,7 @@ namespace CharacterCreator
 
 			public void Run()
 			{
+				Bodies.Pin(Path);
 				try
 				{
 					Bodies.Make(m_kit, m_values, Path, "your body");
@@ -213,6 +214,10 @@ namespace CharacterCreator
 				catch (Exception e)
 				{
 					Error = e;
+				}
+				finally
+				{
+					Bodies.Unpin(Path);
 				}
 				m_done = true;
 			}
