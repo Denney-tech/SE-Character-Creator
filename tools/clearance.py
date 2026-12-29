@@ -1,8 +1,8 @@
 r"""Checks whether bodies fit the blocks they sit and lie in: cockpits, seats, beds, cryopods.
 
-usage: python -I tools/clearance.py MOD OUT_FOLDER [--seats TEXT] [--worst N] [--plugin DLL] [--reuse] KIT:LABEL:VALUES ...
+usage: python -I tools/clearance.py MOD OUT_FOLDER [--seats TEXT] [--worst N] [--plugin DLL] [--reuse] KIT:LABEL:VALUES[:HEEL/BALL] ...
 
-Bakes each body (KIT Female or Male, VALUES as tools/bake.ps1 takes them, or @PRESET), sits it in every block with the game's own
+Bakes each body (KIT Female or Male, VALUES as tools/bake.ps1 takes them, or @PRESET; HEEL/BALL the sole it stands on, in cm), sits it in every block with the game's own
 clips and this plugin (SE Offline), and finds where a block's surface runs inside it: each of some thousand places on the skin is
 seen from the middle of its body part, and a surface in between is that far inside the body. The game's own character of the same sex, in
 its suit, is measured alike: it sinks into cushions too, so what counts is how much deeper ours goes. "rests" is how much higher the lowest place of its
@@ -54,10 +54,10 @@ def stage(mod, bodies, work):
     blocks = re.findall(r"\t\t<Character>.*?</Character>\n", text, re.S)
 
     def one(i):
-        kit, _, values = bodies[i]
+        kit, _, values, sole = bodies[i]
         out = os.path.join(work, "b%d" % i, "body.mwm")
         run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "bake.ps1"), "-ModRoot", mod, "-Kit", kit, "-Out", out]
-            + (["-Preset", values[1:]] if values.startswith("@") else ["-Values", values] if values else []))
+            + (["-Preset", values[1:]] if values.startswith("@") else ["-Values", values] if values else []) + (["-Sole", sole] if sole else []))
         block = next(b for b in blocks if "<SubtypeId>CC_%s</SubtypeId>" % kit in b)
         return re.sub(r"<Model>[^<]+", lambda m: "<Model>b%d\\body.mwm" % i, block.replace("CC_" + kit, "CC_Fit_%d" % i))
 
@@ -214,7 +214,7 @@ def main(mod, out, text, worst, plugin, reuse, bodies):
     with open(os.path.join(out, "clearance.csv"), "w", newline="", encoding="utf-8") as fh:
         table = csv.writer(fh)
         table.writerow(["body", "block"] + ["%s cm" % a for a in names] + ["%s more than the game's" % a for a in names] + ["rests cm higher"])
-        for (kit, label, _), w in zip(bodies, who):
+        for (kit, label, _, _), w in zip(bodies, who):
             height, rows = found[w]
             base = found[GAME[kit]][1]
             order, rests = [], []
@@ -245,4 +245,4 @@ if __name__ == "__main__":
     args = [a for a in args if a != "--reuse"]
     if len(args) < 3 or any(a.count(":") < 2 for a in args[2:]):
         raise SystemExit(__doc__)
-    main(args[0], args[1], opts["--seats"], int(opts["--worst"]), opts["--plugin"], again, [tuple(a.split(":", 2)) for a in args[2:]])
+    main(args[0], args[1], opts["--seats"], int(opts["--worst"]), opts["--plugin"], again, [tuple((a + ":").split(":")[:4]) for a in args[2:]])

@@ -28,7 +28,7 @@ namespace CharacterCreator
 		/// A file name for this kit and these values; the same inputs always give the same name. The mod's folder
 		/// counts, because the baked model holds full paths to its textures.
 		/// </summary>
-		public static string CacheName(Kit kit, IDictionary<string, float> values)
+		public static string CacheName(Kit kit, IDictionary<string, float> values, Footing footing = default)
 		{
 			var text = new StringBuilder();
 			text.Append(BakeVersion).Append('|').Append(kit.Stamp).Append('|').Append(kit.ModRoot.ToLowerInvariant());
@@ -39,15 +39,17 @@ namespace CharacterCreator
 				if (kit.Find(n) != null)
 					text.Append('|').Append(n.ToLowerInvariant()).Append('=').Append(values[n].ToString("R", CultureInfo.InvariantCulture));
 			}
+			if (!footing.IsBarefoot)
+				text.Append("|sole=").Append(footing.Heel.ToString("R", CultureInfo.InvariantCulture)).Append('/').Append(footing.Ball.ToString("R", CultureInfo.InvariantCulture));
 			return kit.Name + "_" + Kit.Hash(text.ToString()) + ".mwm";
 		}
 
 		/// <summary>
 		/// Bakes and writes the model to path (through a temporary file, so a reader never sees half of it). textures are
-		/// the painted ones its materials get. A portable model names its textures relative to the mod, for a model that
+		/// the painted ones its materials get. footing is what the body stands on. A portable model names its textures relative to the mod, for a model that
 		/// ships in it; any other one by full path.
 		/// </summary>
-		public static void Bake(Kit kit, IDictionary<string, float> values, string path, IEnumerable<Paint.Texture> textures, bool portable = false)
+		public static void Bake(Kit kit, IDictionary<string, float> values, string path, IEnumerable<Paint.Texture> textures, bool portable = false, Footing footing = default)
 		{
 			var importer = new MyModelImporter();
 			importer.ImportData(kit.TemplatePath);
@@ -132,6 +134,9 @@ namespace CharacterCreator
 			foreach (MyMeshPartInfo part in parts)
 				indices.AddRange(part.m_indices);
 			Garments.PushOut(shapes.Garments, indices, source, basePos, newPos);
+			MoveBones((MyModelBone[])tags["Bones"], shapes.Bones, bones);
+			MoveDummies((Dictionary<string, MyModelDummy>)tags["Dummies"], shapes.Dummies, dummies);
+			footing.Apply(tags, source, newPos);
 
 			HairCover cover = Cover(kit.Look, parts, hair, source, newPos, (HalfVector2[])tags["TexCoords0"]);
 
@@ -156,8 +161,6 @@ namespace CharacterCreator
 			if (hair != null && hair.Round)
 				Round(parts.FindAll(p => p.GetMaterialName() == hair.Material), source, newPos, normals);
 			tags["Vertices"] = outPos;
-			MoveBones((MyModelBone[])tags["Bones"], shapes.Bones, bones);
-			MoveDummies((Dictionary<string, MyModelDummy>)tags["Dummies"], shapes.Dummies, dummies);
 			Look.Hang hang = null;
 			if (hair != null)
 				kit.Look.Hangs.TryGetValue(hair.Id, out hang);

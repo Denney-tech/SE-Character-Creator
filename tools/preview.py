@@ -1,10 +1,10 @@
 r"""Pictures of a kit at given values: bakes each variant with the plugin's own Baker and shoots it with SE Character
 Viewer, as one sheet (a row of views per variant).
 
-usage: VIEWER_PYTHON -I tools/preview.py MOD OUT.png [--views front,face,...] [--columns N] [--clip NAME] [--time S] [--character CC_Male] [--extras MOD] LABEL:VALUES ...
+usage: VIEWER_PYTHON -I tools/preview.py MOD OUT.png [--views front,face,...] [--columns N] [--clip NAME] [--time S] [--character CC_Male] [--extras MOD] LABEL:VALUES[:HEEL/BALL] ...
 
 VALUES is what tools/bake.ps1 takes, on top of the mod's character: "muscle=0.7,hair=3", or @PRESET, or both
-("@Slim,hair=3"). Runs three shots at a time. Needs the viewer's Python (Pillow).
+("@Slim,hair=3"). HEEL/BALL stands the body on a sole that high, in cm ("9/2"). Runs three shots at a time. Needs the viewer's Python (Pillow).
 """
 import os
 import re
@@ -22,6 +22,7 @@ PY = os.path.join(VIEWER, ".venv", "Scripts", "python.exe")
 PLUGIN = os.path.join(ROOT, "ClientPlugin", "bin", "Release", "net48", "CharacterCreator.dll")
 VIEWS = {"front": (["--yaw", "15"], (360, 560)), "side": (["--yaw", "90"], (360, 560)), "back": (["--yaw", "180"], (360, 560)),
          "face": (["--yaw", "15", "--pitch", "0", "--zoom", "5.5", "--focus", "0.925"], (480, 560)),
+         "feet": (["--yaw", "75", "--pitch", "5", "--zoom", "5", "--focus", "0.07"], (560, 420)),
          "eye": (["--yaw", "0", "--pitch", "0", "--zoom", "13", "--focus", "0.93"], (560, 560)),
          "profile": (["--yaw", "80", "--pitch", "0", "--zoom", "5.5", "--focus", "0.925"], (480, 560)),
          "rear": (["--yaw", "180", "--pitch", "5", "--zoom", "2.6", "--focus", "0.8"], (480, 560)),
@@ -64,6 +65,7 @@ def main(mod, out, views, columns, variants, clip, time, character, extras):
                "-Kit", kit, "-Character", character, "-Out", os.path.join(work, "v%d" % i, "body.mwm")]
         cmd += (["-Preset", preset[0]] if preset else []) + (["-Values", rest] if rest else [])
         cmd += ["-Extras", extras] if extras else []
+        cmd += ["-Sole", variants[i][2]] if variants[i][2] else []
         print(variants[i][0], run(cmd).split(" in ")[-1], flush=True)
 
     with ThreadPoolExecutor(3) as pool:
@@ -94,7 +96,7 @@ def main(mod, out, views, columns, variants, clip, time, character, extras):
     rows = -(-len(variants) // columns)
     sheet = Image.new("RGB", (columns * width, rows * height), (24, 26, 30))
     draw = ImageDraw.Draw(sheet)
-    for i, (label, _) in enumerate(variants):
+    for i, (label, _, _) in enumerate(variants):
         x, y = i % columns * width, i // columns * height
         draw.text((x + 6, y + 5), label, fill=(235, 235, 235))
         for v in views:
@@ -115,5 +117,5 @@ if __name__ == "__main__":
             del args[at:at + 2]
     if len(args) < 3:
         raise SystemExit(__doc__)
-    main(args[0], args[1], opts["--views"].split(","), int(opts["--columns"]), [a.split(":", 1) for a in args[2:]], opts["--clip"], opts["--time"],
+    main(args[0], args[1], opts["--views"].split(","), int(opts["--columns"]), [(a + "::").split(":")[:3] for a in args[2:]], opts["--clip"], opts["--time"],
          opts["--character"], opts["--extras"])

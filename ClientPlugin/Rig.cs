@@ -63,6 +63,7 @@ namespace CharacterCreator
 		public HairShape Hair;
 
 		const double RungSpacing = 0.4166;    // m, on every ladder of the game (dummies pole_1 and pole_2)
+		const double HeelBehind = 0.04;       // m the heel stands behind the ankle
 		const double MaxShortReach = 0.08;    // m less overhead reach than the base skeleton's that leaning can make up
 
 		/// <summary>The model's dummy that says whose clips it uses; without one, the female's.</summary>
@@ -168,7 +169,11 @@ namespace CharacterCreator
 					Calf = Need("SE_Rig" + side + "Calf"),
 					Foot = Need("SE_Rig" + side + "Foot"),
 				};
-				Legs[s].FootLift = BindPw[Legs[s].Foot].Y - BaseWorld(baseBones, baseIndex, "SE_Rig" + side + "Foot").Y;
+				V3 baseFoot = BaseWorld(baseBones, baseIndex, "SE_Rig" + side + "Foot");
+				string toe = "SE_Rig" + side + "R_Foot_tip1";
+				Legs[s].FootLift = BindPw[Legs[s].Foot].Y - baseFoot.Y;
+				Legs[s].Sole = SoleOf(BindRw[Legs[s].Foot], BindPw[Legs[s].Foot], BindPw[Need(toe)]);
+				Legs[s].BaseSole = SoleOf(BindRw[Legs[s].Foot], baseFoot, BaseWorld(baseBones, baseIndex, toe));
 				Arms[s].Reach = (BindPw[Arms[s].Forearm1] - BindPw[Arms[s].Upperarm]).Length + (BindPw[Arms[s].Palm] - BindPw[Arms[s].Forearm1]).Length;
 			}
 
@@ -256,6 +261,13 @@ namespace CharacterCreator
 			}
 		}
 
+		/// <summary>The floor under the heel and the ball of a standing foot, seen from its ankle, in its bone's frame.</summary>
+		static V3[] SoleOf(M3 foot, V3 ankle, V3 ball) => new[]
+		{
+			foot.T * new V3(0, -ankle.Y, HeelBehind),
+			foot.T * new V3(ball.X - ankle.X, -ankle.Y, ball.Z - ankle.Z),
+		};
+
 		static V3 BaseWorld(MyModelBone[] baseBones, Dictionary<string, MyModelBone> index, string name)
 		{
 			if (!index.TryGetValue(name, out MyModelBone b))
@@ -310,6 +322,8 @@ namespace CharacterCreator
 			public int Calf;
 			public int Foot;
 			public double FootLift;   // m: this body's ankle above the floor in the bind pose, minus the base body's
+			public V3[] Sole;         // from the ankle to the floor under the heel and the ball, in the foot's frame
+			public V3[] BaseSole;     // the same on the base skeleton
 		}
 	}
 }
