@@ -234,6 +234,7 @@ def main(kits, clothes, out, *bases):
     out = os.path.normpath(out)
     if os.path.exists(out) and not os.path.isdir(os.path.join(out, "CharacterCreator", "Extras")):
         raise SystemExit("error: %s is there and is not this mod" % out)
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     work = tempfile.mkdtemp(prefix=os.path.basename(out) + "_", dir=os.path.dirname(out) or ".")
     try:
         build(kits, clothes, work, *bases)

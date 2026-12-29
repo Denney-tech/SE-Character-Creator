@@ -21,6 +21,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit  # noqa: E402  (tools/kit.py)
 
 
+# what the bake adds to the template: planted beards, undercoats and brows, and hairstyles from meshes of their own
+GROWN = ("CC_Hair_Beard", "CC_Hair_Undercoat", "CC_Brows_Hair", "CC_Hair_Own_", "CC_Hair_X_")
+
+
 def sources(kit_dir):
     with gzip.open(os.path.join(kit_dir, "Shapes.ccs"), "rb") as fh:
         head = fh.read(16)
@@ -38,6 +42,9 @@ def main(kit_dir, baked, ref):
     shown = {name for name, _ in parts}                       # the bake drops styles that aren't chosen, keeping the order
     _, _, tparts, _, _, _ = kit.read_model(os.path.join(kit_dir, "Template.mwm"), cache)
     ours = {name for name, _ in tparts}
+    strange = sorted(name for name in shown - ours if not name.startswith(GROWN))
+    if strange:
+        raise SystemExit("error: the baked model has parts the kit doesn't: %s" % ", ".join(strange))
     src = src[np.unique(np.concatenate([idx for name, idx in tparts if name in shown]))]
     kept = np.unique(np.concatenate([idx for name, idx in parts if name in ours]))     # without the hair the bake plants or adds
     pos, normals = pos[kept], normals[kept]
