@@ -1,16 +1,16 @@
 r"""How close a baked model comes to the body pipeline's own build at the same values.
 
-usage: python -I tools/compare_bake.py KIT BAKED.mwm REFERENCE_FOLDER
+usage: python -I tools/compare_bake.py KIT BAKED.mwm REFERENCE_FOLDER [MATERIAL ...]
 
 KIT is the kit folder (its Shapes.ccs gives each vertex's source vertex); BAKED.mwm a model tools/bake.ps1 made;
 REFERENCE_FOLDER a pipeline sample at the same values (model.mwm, scene.npz; see tools/kit.py). Prints the vertex
 error per exported object (mean, 95th percentile, largest, in mm), the joint error (bind offsets, mm) and the normal
 error (degrees, against the reference model's normals at the same source vertex; per object, the vertices off by more
-than 45 degrees, which show as crumpled spots).
+than 45 degrees, which show as crumpled spots). MATERIAL names the hair an add-on mod brings under a name of its own
+(its style's Material); any other part the kit doesn't have stops the comparison.
 """
 import gzip
 import os
-import shutil
 import struct
 import sys
 import tempfile
@@ -34,15 +34,19 @@ def sources(kit_dir):
         return np.frombuffer(fh.read(4 * v), "<i4"), s
 
 
-def main(kit_dir, baked, ref):
+def main(kit_dir, baked, ref, *own):
+    with tempfile.TemporaryDirectory(prefix="cccmp_", ignore_cleanup_errors=True) as cache:
+        compare(kit_dir, baked, ref, own, cache)
+
+
+def compare(kit_dir, baked, ref, own, cache):
     src, n_src = sources(kit_dir)
-    cache = tempfile.mkdtemp(prefix="cccmp_")
     pos, _, parts, bones, order, _ = kit.read_model(baked, cache)
     normals = kit.read_model.normals
     shown = {name for name, _ in parts}                       # the bake drops styles that aren't chosen, keeping the order
     _, _, tparts, _, _, _ = kit.read_model(os.path.join(kit_dir, "Template.mwm"), cache)
     ours = {name for name, _ in tparts}
-    strange = sorted(name for name in shown - ours if not name.startswith(GROWN))
+    strange = sorted(name for name in shown - ours if not name.startswith(GROWN) and name not in own)
     if strange:
         raise SystemExit("error: the baked model has parts the kit doesn't: %s" % ", ".join(strange))
     src = src[np.unique(np.concatenate([idx for name, idx in tparts if name in shown]))]
@@ -79,10 +83,9 @@ def main(kit_dir, baked, ref):
     j = np.array([np.linalg.norm(bones[n][1][3, :3] - rbones[n][1][3, :3]) for n in order]) * 1000
     worst = order[int(j.argmax())]
     print("joints: mean %.2f mm, largest %.2f mm (%s)" % (j.mean(), j.max(), worst))
-    shutil.rmtree(cache, ignore_errors=True)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) < 4:
         raise SystemExit(__doc__)
     main(*sys.argv[1:])
