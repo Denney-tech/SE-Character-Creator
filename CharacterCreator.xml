@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PluginHub registration. The build copies it next to each local build as plugin.xml, so the
+  locally deployed plugin shows up under its real name. Runtimes is deliberately absent: Pulsar
+  filters on it, and a local build reads its runtime off the assembly instead.
+-->
+<PluginData xsi:type="GitHubPlugin"
+            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <!-- Never change this once published: it is the plugin's identity to the loader. -->
+  <Id>57BF3094-1309-4864-BFC8-4774AF53B2BB</Id>
+
+  <FriendlyName>SE Character Creator</FriendlyName>
+  <Author>denney</Author>
+  <Tooltip>Shape your engineer with sliders and presets in the Character screen.</Tooltip>
+  <Description>
+Character creation with sliders and presets: body, face, skin, makeup and hair, for characters made
+with a character creator mod.
+
+Early development. Press Body on the Character screen in a world, move the sliders, and your
+character takes on the shape. Pick an ethnicity for a typical face, skin and hair to start from.
+Long hair moves and rests on the body. Save your own presets. Only you see your shape for now: other
+players see the character as it came.
+
+The plugin also adapts the game's animations to every body's own skeleton. It changes only what
+your own game draws. It needs a mod with characters made for it.
+
+Unofficial: not made or endorsed by Keen Software House.
+  </Description>
+
+  <SourceDirectories>
+    <Directory>ClientPlugin</Directory>
+  </SourceDirectories>
+
+  <RepoId>OWNER/se-character-creator</RepoId>
+  <Commit>TODO fill in at submission time</Commit>
+
+</PluginData>

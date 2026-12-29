@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Body types to start from, and the character built from them. Values are the kit's controls; what is left out is at its base. -->
+<CharacterCreator>
+	<Preset Kit="Female" Name="Hourglass">
+		<Value Name="breast-dist" Value="-0.5698" />
+		<Value Name="breast-point" Value="-0.2676" />
+		<Value Name="breast-trans" Value="-0.703" />
+		<Value Name="breast-volume-vert" Value="-0.3277" />
+		<Value Name="buttocks-volume" Value="0.993" />
+		<Value Name="cupsize" Value="0.6014" />
+		<Value Name="firmness" Value="0.5021" />
+		<Value Name="hip-scale-depth" Value="0.1198" />
+		<Value Name="hip-scale-horiz" Value="0.215" />
+		<Value Name="hip-waist" Value="-0.554" />
+		<Value Name="lowerarm-fat" Value="0.2724" />
+		<Value Name="lowerarm-muscle" Value="0.1844" />
+		<Value Name="lowerleg-fat" Value="1.0" />
+		<Value Name="measure-bust-circ" Value="0.6711" />
+		<Value Name="measure-calf-circ" Value="-0.188" />
+		<Value Name="measure-frontchest-dist" Value="-0.1192" />
+		<Value Name="measure-hips-circ" Value="0.0097" />
+		<Value Name="measure-knee-circ" Value="0.2023" />
+		<Value Name="measure-napetowaist-dist" Value="-0.003" />
+		<Value Name="measure-shoulder-dist" Value="-0.385" />
+		<Value Name="measure-thigh-circ" Value="0.7235" />
+		<Value Name="measure-underbust-circ" Value="-0.3417" />
+		<Value Name="measure-upperarm-circ" Value="0.0858" />
+		<Value Name="measure-upperleg-height" Value="0.8229" />
+		<Value Name="measure-waist-circ" Value="0.1588" />
+		<Value Name="measure-waisttohip-dist" Value="0.3037" />
+		<Value Name="muscle" Value="0.6887" />
+		<Value Name="proportions" Value="0.5262" />
+		<Value Name="torso-muscle-dorsi" Value="-0.2946" />
+		<Value Name="torso-muscle-pectoral" Value="-0.0747" />
+		<Value Name="torso-scale-depth" Value="0.0069" />
+		<Value Name="torso-scale-horiz" Value="-0.3058" />
+		<Value Name="torso-vshape" Value="-0.1225" />
+		<Value Name="upperarm-fat" Value="0.0492" />
+		<Value Name="upperarm-muscle" Value="0.0012" />
+		<Value Name="upperarm-shoulder-muscle" Value="0.0586" />
+		<Value Name="upperleg-fat" Value="-0.7078" />
+		<Value Name="upperleg-muscle" Value="0.0299" />
+		<Value Name="weight" Value="0.5467" />
+	</Preset>
+	<Preset Kit="Female" Name="Average" />
+	<Preset Kit="Female" Name="Slim">
+		<Value Name="cupsize" Value="0.35" />
+		<Value Name="firmness" Value="0.6" />
+		<Value Name="measure-hips-circ" Value="-0.35" />
+		<Value Name="measure-thigh-circ" Value="-0.35" />
+		<Value Name="measure-upperarm-circ" Value="-0.35" />
+		<Value Name="measure-waist-circ" Value="-0.3" />
+		<Value Name="muscle" Value="0.4" />
+		<Value Name="proportions" Value="0.65" />
+		<Value Name="weight" Value="0.05" />
+	</Preset>
+	<Preset Kit="Female" Name="Athletic">
+		<Value Name="buttocks-volume" Value="0.3" />
+		<Value Name="cupsize" Value="0.4" />
+		<Value Name="firmness" Value="0.7" />
+		<Value Name="muscle" Value="0.75" />
+		<Value Name="proportions" Value="0.7" />
+		<Value Name="torso-vshape" Value="0.25" />
+		<Value Name="weight" Value="0.4" />
+	</Preset>
+	<Preset Kit="Female" Name="Curvy">
+		<Value Name="buttocks-volume" Value="0.5" />
+		<Value Name="cupsize" Value="0.75" />
+		<Value Name="firmness" Value="0.55" />
+		<Value Name="hip-scale-horiz" Value="0.25" />
+		<Value Name="measure-hips-circ" Value="0.45" />
+		<Value Name="measure-waist-circ" Value="-0.35" />
+		<Value Name="muscle" Value="0.5" />
+		<Value Name="proportions" Value="0.75" />
+		<Value Name="weight" Value="0.62" />
+	</Preset>
+	<Preset Kit="Female" Name="Muscular">
+		<Value Name="cupsize" Value="0.35" />
+		<Value Name="firmness" Value="0.7" />
+		<Value Name="measure-shoulder-dist" Value="0.35" />
+		<Value Name="muscle" Value="1" />
+		<Value Name="proportions" Value="0.6" />
+		<Value Name="torso-muscle-dorsi" Value="0.4" />
+		<Value Name="torso-vshape" Value="0.4" />
+		<Value Name="upperarm-muscle" Value="0.5" />
+		<Value Name="upperarm-shoulder-muscle" Value="0.5" />
+		<Value Name="upperleg-muscle" Value="0.4" />
+		<Value Name="weight" Value="0.55" />
+	</Preset>
+	<Preset Kit="Female" Name="Heavyset">
+		<Value Name="cupsize" Value="0.75" />
+		<Value Name="firmness" Value="0.35" />
+		<Value Name="lowerleg-fat" Value="0.5" />
+		<Value Name="measure-hips-circ" Value="0.6" />
+		<Value Name="measure-thigh-circ" Value="0.5" />
+		<Value Name="measure-waist-circ" Value="0.9" />
+		<Value Name="muscle" Value="0.4" />
+		<Value Name="proportions" Value="0.4" />
+		<Value Name="torso-scale-depth" Value="0.4" />
+		<Value Name="upperarm-fat" Value="0.7" />
+		<Value Name="upperleg-fat" Value="0.6" />
+		<Value Name="weight" Value="1" />
+	</Preset>
+	<Preset Kit="Female" Name="Petite">
+		<Value Name="breast-dist" Value="-0.4707" />
+		<Value Name="breast-point" Value="-0.7566" />
+		<Value Name="breast-trans" Value="-0.9085" />
+		<Value Name="breast-volume-vert" Value="-0.3647" />
+		<Value Name="buttocks-volume" Value="1.0" />
+		<Value Name="cupsize" Value="0.5936" />
+		<Value Name="firmness" Value="0.5974" />
+		<Value Name="hip-scale-depth" Value="0.014" />
+		<Value Name="hip-scale-horiz" Value="0.3329" />
+		<Value Name="hip-waist" Value="-0.8874" />
+		<Value Name="lowerarm-fat" Value="0.306" />
+		<Value Name="lowerarm-muscle" Value="0.3031" />
+		<Value Name="lowerleg-fat" Value="1.0" />
+		<Value Name="measure-bust-circ" Value="0.8354" />
+		<Value Name="measure-calf-circ" Value="-0.3632" />
+		<Value Name="measure-frontchest-dist" Value="-0.3529" />
+		<Value Name="measure-hips-circ" Value="-0.1712" />
+		<Value Name="measure-knee-circ" Value="0.2582" />
+		<Value Name="measure-napetowaist-dist" Value="-0.378" />
+		<Value Name="measure-shoulder-dist" Value="-0.4941" />
+		<Value Name="measure-thigh-circ" Value="0.6908" />
+		<Value Name="measure-underbust-circ" Value="-0.1251" />
+		<Value Name="measure-upperarm-circ" Value="0.093" />
+		<Value Name="measure-upperleg-height" Value="0.8972" />
+		<Value Name="measure-waist-circ" Value="0.3981" />
+		<Value Name="measure-waisttohip-dist" Value="0.5642" />
+		<Value Name="muscle" Value="0.6467" />
+		<Value Name="proportions" Value="0.4886" />
+		<Value Name="torso-muscle-dorsi" Value="-0.3662" />
+		<Value Name="torso-muscle-pectoral" Value="0.0599" />
+		<Value Name="torso-scale-depth" Value="-0.4086" />
+		<Value Name="torso-scale-horiz" Value="-0.4796" />
+		<Value Name="torso-vshape" Value="-0.1555" />
+		<Value Name="upperarm-fat" Value="0.1948" />
+		<Value Name="upperarm-muscle" Value="-0.0013" />
+		<Value Name="upperarm-shoulder-muscle" Value="0.0713" />
+		<Value Name="upperleg-fat" Value="-0.8011" />
+		<Value Name="upperleg-muscle" Value="0.0427" />
+		<Value Name="weight" Value="0.4957" />
+	</Preset>
+	<Preset Kit="Female" Name="Voluptuous">
+		<Value Name="breast-dist" Value="-0.2926" />
+		<Value Name="breast-point" Value="-0.8732" />
+		<Value Name="breast-trans" Value="-0.7937" />
+		<Value Name="breast-volume-vert" Value="-0.2172" />
+		<Value Name="buttocks-volume" Value="1.0" />
+		<Value Name="cupsize" Value="0.7232" />
+		<Value Name="firmness" Value="0.5134" />
+		<Value Name="hip-scale-depth" Value="0.1758" />
+		<Value Name="hip-scale-horiz" Value="0.2083" />
+		<Value Name="hip-waist" Value="-0.7729" />
+		<Value Name="lowerarm-fat" Value="0.3645" />
+		<Value Name="lowerarm-muscle" Value="0.2357" />
+		<Value Name="lowerleg-fat" Value="1.0" />
+		<Value Name="measure-bust-circ" Value="0.9067" />
+		<Value Name="measure-calf-circ" Value="-0.2721" />
+		<Value Name="measure-frontchest-dist" Value="-0.642" />
+		<Value Name="measure-hips-circ" Value="-0.1461" />
+		<Value Name="measure-knee-circ" Value="0.2881" />
+		<Value Name="measure-napetowaist-dist" Value="-0.2284" />
+		<Value Name="measure-shoulder-dist" Value="-0.3681" />
+		<Value Name="measure-thigh-circ" Value="1.0" />
+		<Value Name="measure-underbust-circ" Value="-0.3021" />
+		<Value Name="measure-upperarm-circ" Value="0.0946" />
+		<Value Name="measure-upperleg-height" Value="0.7603" />
+		<Value Name="measure-waist-circ" Value="0.1431" />
+		<Value Name="measure-waisttohip-dist" Value="0.5378" />
+		<Value Name="muscle" Value="0.4525" />
+		<Value Name="proportions" Value="0.6558" />
+		<Value Name="torso-muscle-dorsi" Value="-0.6457" />
+		<Value Name="torso-muscle-pectoral" Value="0.2008" />
+		<Value Name="torso-scale-depth" Value="-0.013" />
+		<Value Name="torso-scale-horiz" Value="-0.3741" />
+		<Value Name="torso-vshape" Value="0.1282" />
+		<Value Name="upperarm-fat" Value="0.0943" />
+		<Value Name="upperarm-muscle" Value="-0.0136" />
+		<Value Name="upperarm-shoulder-muscle" Value="0.0831" />
+		<Value Name="upperleg-fat" Value="-0.9357" />
+		<Value Name="upperleg-muscle" Value="0.2401" />
+		<Value Name="weight" Value="0.6336" />
+	</Preset>
+	<Character Name="CC_Female" Kit="Female" Preset="Hourglass">
+		<Value Name="brows" Value="10" />
+		<Value Name="caucasian" Value="0.7" />
+		<Value Name="eyes" Value="5" />
+		<Value Name="hair" Value="1" />
+		<Value Name="lashes" Value="1" />
+		<Value Name="skin-caucasian" Value="1" />
+	</Character>
+	<Preset Kit="Male" Name="Average">
+		<Value Name="muscle" Value="0.55" />
+		<Value Name="proportions" Value="0.6" />
+		<Value Name="weight" Value="0.5" />
+	</Preset>
+	<Preset Kit="Male" Name="Slim">
+		<Value Name="measure-neck-circ" Value="-0.2" />
+		<Value Name="measure-shoulder-dist" Value="-0.25" />
+		<Value Name="measure-waist-circ" Value="-0.3" />
+		<Value Name="muscle" Value="0.32" />
+		<Value Name="proportions" Value="0.65" />
+		<Value Name="upperarm-muscle" Value="-0.3" />
+		<Value Name="weight" Value="0.12" />
+	</Preset>
+	<Preset Kit="Male" Name="Athletic">
+		<Value Name="measure-shoulder-dist" Value="0.2" />
+		<Value Name="muscle" Value="0.72" />
+		<Value Name="proportions" Value="0.8" />
+		<Value Name="stomach-tone" Value="0.5" />
+		<Value Name="torso-muscle-pectoral" Value="0.25" />
+		<Value Name="torso-vshape" Value="0.35" />
+		<Value Name="weight" Value="0.42" />
+	</Preset>
+	<Preset Kit="Male" Name="Muscular">
+		<Value Name="measure-neck-circ" Value="0.25" />
+		<Value Name="measure-shoulder-dist" Value="0.35" />
+		<Value Name="muscle" Value="0.95" />
+		<Value Name="proportions" Value="0.8" />
+		<Value Name="stomach-tone" Value="0.6" />
+		<Value Name="torso-muscle-dorsi" Value="0.4" />
+		<Value Name="torso-muscle-pectoral" Value="0.6" />
+		<Value Name="torso-vshape" Value="0.45" />
+		<Value Name="upperarm-muscle" Value="0.4" />
+		<Value Name="upperarm-shoulder-muscle" Value="0.35" />
+		<Value Name="upperleg-muscle" Value="0.3" />
+		<Value Name="weight" Value="0.55" />
+	</Preset>
+	<Preset Kit="Male" Name="Broad">
+		<Value Name="measure-neck-circ" Value="0.35" />
+		<Value Name="measure-shoulder-dist" Value="0.55" />
+		<Value Name="muscle" Value="0.7" />
+		<Value Name="proportions" Value="0.55" />
+		<Value Name="torso-muscle-pectoral" Value="0.2" />
+		<Value Name="torso-scale-depth" Value="0.2" />
+		<Value Name="torso-scale-horiz" Value="0.35" />
+		<Value Name="weight" Value="0.66" />
+	</Preset>
+	<Preset Kit="Male" Name="Lanky">
+		<Value Name="measure-napetowaist-dist" Value="0.3" />
+		<Value Name="measure-neck-height" Value="0.3" />
+		<Value Name="measure-upperleg-height" Value="0.7" />
+		<Value Name="muscle" Value="0.45" />
+		<Value Name="proportions" Value="0.75" />
+		<Value Name="torso-scale-horiz" Value="-0.25" />
+		<Value Name="weight" Value="0.32" />
+	</Preset>
+	<Preset Kit="Male" Name="Stocky">
+		<Value Name="measure-neck-circ" Value="0.35" />
+		<Value Name="measure-neck-height" Value="-0.3" />
+		<Value Name="measure-shoulder-dist" Value="0.25" />
+		<Value Name="measure-upperleg-height" Value="-0.5" />
+		<Value Name="muscle" Value="0.62" />
+		<Value Name="proportions" Value="0.35" />
+		<Value Name="torso-scale-depth" Value="0.25" />
+		<Value Name="weight" Value="0.72" />
+	</Preset>
+	<Preset Kit="Male" Name="Heavy">
+		<Value Name="lowerarm-fat" Value="0.4" />
+		<Value Name="lowerleg-fat" Value="0.4" />
+		<Value Name="measure-hips-circ" Value="0.5" />
+		<Value Name="measure-neck-circ" Value="0.5" />
+		<Value Name="measure-waist-circ" Value="1" />
+		<Value Name="muscle" Value="0.45" />
+		<Value Name="neck-double" Value="0.6" />
+		<Value Name="proportions" Value="0.35" />
+		<Value Name="stomach-tone" Value="-0.8" />
+		<Value Name="torso-scale-depth" Value="0.6" />
+		<Value Name="torso-scale-horiz" Value="0.3" />
+		<Value Name="upperarm-fat" Value="0.6" />
+		<Value Name="upperleg-fat" Value="0.6" />
+		<Value Name="weight" Value="1" />
+	</Preset>
+	<Character Name="CC_Male" Kit="Male" Preset="Athletic">
+		<Value Name="brows" Value="1" />
+		<Value Name="caucasian" Value="0.7" />
+		<Value Name="eyes" Value="1" />
+		<Value Name="hair" Value="8" />
+		<Value Name="lashes" Value="1" />
+		<Value Name="skin-caucasian" Value="1" />
+	</Character>
+</CharacterCreator>
