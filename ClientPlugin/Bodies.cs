@@ -36,7 +36,7 @@ namespace CharacterCreator
 		static readonly Dictionary<string, Presets> s_mods = new Dictionary<string, Presets>(StringComparer.OrdinalIgnoreCase);
 		static readonly HashSet<string> s_failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		static readonly HashSet<string> s_used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);    // this game run
-		static readonly HashSet<string> s_pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // being made or loaded
+		static readonly Dictionary<string, int> s_pinned = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);  // being made or loaded, by how many jobs
 		static readonly Dictionary<string, string[]> s_textures = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase); // each model's painted ones
 		static List<string> s_addOns;       // this world's; null until asked for
 		static bool s_patchFailed;
@@ -125,17 +125,25 @@ namespace CharacterCreator
 			}
 		}
 
-		/// <summary>Keeps this model's file, which may not be there yet, until Unpin: it is being made or loaded.</summary>
+		/// <summary>Keeps this model's file, which may not be there yet, until as many calls of Unpin: it is being made or loaded.</summary>
 		public static void Pin(string path)
 		{
 			lock (s_lock)
-				s_pinned.Add(path);
+			{
+				s_pinned.TryGetValue(path, out int jobs);
+				s_pinned[path] = jobs + 1;
+			}
 		}
 
 		public static void Unpin(string path)
 		{
 			lock (s_lock)
-				s_pinned.Remove(path);
+			{
+				if (s_pinned.TryGetValue(path, out int jobs) && jobs > 1)
+					s_pinned[path] = jobs - 1;
+				else
+					s_pinned.Remove(path);
+			}
 		}
 
 		/// <summary>A model made by Make is on a character now. One that lasts is kept on disk while the game runs.</summary>
@@ -272,7 +280,7 @@ namespace CharacterCreator
 		static void Prune()
 		{
 			var models = new HashSet<string>(s_used, StringComparer.OrdinalIgnoreCase);
-			models.UnionWith(s_pinned);
+			models.UnionWith(s_pinned.Keys);
 			Prune(CacheFolder, "*.mwm", KeepModels, models);
 			var textures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			// Locked until the files are gone: Make lists a model's textures here before it looks for their files.

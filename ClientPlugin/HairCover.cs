@@ -70,7 +70,7 @@ namespace CharacterCreator
 			if (Meets(root, root + (outward * Far)))
 				return natural && !Meets(root, tip) && !Meets(tip - deep, tip);
 			if (natural)
-				return !Meets(root, tip);
+				return !Meets(root, tip) && !Meets(tip - deep, tip);
 			return Before(tip - root) || Before(Vector3.Backward) || Before(Vector3.Up);
 
 			bool Before(Vector3 way)
