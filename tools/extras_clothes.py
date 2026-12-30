@@ -1,6 +1,15 @@
 """The clothes of the Extras mod (see tools/clothes.py and tools/clothes_items.py). Every item is under CC BY; each has a line in CREDITS."""
 from clothes_items import BOTH, HIGH, JACKET, LEGS, MEN, PLATES, SHIRT, SHOES, TUCKED, WOMEN, table
 
+# the curved seams on the jeans' back pockets, which look like a maker's mark (see mended in tools/clothes.py)
+TIGHT = (
+    (0.02, 0.012, ((0.644, 0.1265), (0.656, 0.124), (0.665, 0.1265), (0.675, 0.133), (0.683, 0.141), (0.6875, 0.150),
+                   (0.692, 0.143), (0.700, 0.136), (0.710, 0.129), (0.722, 0.125), (0.732, 0.127), (0.7395, 0.132))),
+    (0.02, 0.012, ((0.780, 0.127), (0.786, 0.121), (0.795, 0.1185), (0.805, 0.1205), (0.815, 0.127), (0.824, 0.1355), (0.832, 0.146),
+                   (0.835, 0.137), (0.842, 0.129), (0.851, 0.122), (0.862, 0.118), (0.875, 0.120))),
+)
+CLASSIC = ((-0.0405, 0.0395, ((0.675, 0.2005), (0.975, 0.2005))),)
+
 CLOTHES = table((
     ("x.tank", "mindfront_tank_top_01", "Tank top", "Top", TUCKED, WOMEN),
     ("x.tank-m", "elvs_male_athletic_tank1", "Tank top", "Top", SHIRT, MEN),
@@ -8,8 +17,8 @@ CLOTHES = table((
     ("x.shirt", "elvs_male_shirt_untucked_bd1", "Shirt, untucked", "Top", SHIRT, MEN),
     ("x.sweater-knit", "mindfront_knitted_sweater_01", "Knitted sweater", "Top", SHIRT, WOMEN),
     ("x.hoodie", "elvs_hooded_sweat_jacket1", "Hooded jacket", "Top", JACKET, WOMEN),
-    ("x.jeans-tight", "punkduck_female_tight_jeans", "Tight jeans", "Bottoms", LEGS, WOMEN),
-    ("x.jeans-classic", "punkduck_male_classic_jeans", "Classic jeans", "Bottoms", LEGS, MEN),
+    ("x.jeans-tight", "punkduck_female_tight_jeans", "Tight jeans", "Bottoms", LEGS, WOMEN, {"mend": TIGHT}),
+    ("x.jeans-classic", "punkduck_male_classic_jeans", "Classic jeans", "Bottoms", LEGS, MEN, {"mend": CLASSIC}),
     ("x.trousers-m", "mindfront_male_trousers_1", "Rugged trousers", "Bottoms", LEGS, MEN),
     ("x.trousers-rescue-m", "elvs_emt_uniform_pants_male", "Rescue trousers", "Bottoms", LEGS, MEN),
     ("x.trousers-rescue", "elvs_emt_uniform_pants_female", "Rescue trousers", "Bottoms", LEGS, WOMEN),

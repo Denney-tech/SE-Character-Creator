@@ -331,6 +331,17 @@ def upside_down(normals):
     return (np.gradient(across, axis=0) * np.gradient(along, axis=1)).mean() > 0
 
 
+def mended(px, mends):
+    """Covers lines in a picture with the cloth some way above or below them: (how far down, line's width, its points), all 0..1."""
+    size = len(px)
+    for down, width, line in mends:
+        im = Image.new("L", (size, size))
+        ImageDraw.Draw(im).line([(x * size, y * size) for x, y in line], fill=255, width=round(width * size), joint="curve")
+        much = gaussian_filter(np.asarray(im, np.float32) / 255, size / 1024)[..., None]
+        px = np.round(px * (1 - much) + np.roll(px, -round(down * size), 0) * much).astype(np.uint8)
+    return px
+
+
 def shown(faces, uvs, size):
     im = Image.new("L", (size, size))
     draw = ImageDraw.Draw(im)
@@ -361,7 +372,7 @@ def paint(item, clothes, out, faces, uvs):
     if src:
         with Image.open(src) as im:
             size = min(LARGEST, 1 << (max(im.size).bit_length() - 1))
-        px = picture(src, size)
+        px = mended(picture(src, size), item.get("mend", ()))
     else:
         px = np.full((size, size, 4), 255, np.uint8)
         px[..., :3] = [round(255 * float(x)) for x in mat.get("diffuseColor", "0.5 0.5 0.5").split()[:3]]
@@ -381,7 +392,7 @@ def paint(item, clothes, out, faces, uvs):
     ng = np.full((side, side, 4), (128, 128, 255, 0), np.uint8)
     if named("normalmapTexture"):
         side = size
-        ng = picture(named("normalmapTexture"), size)
+        ng = mended(picture(named("normalmapTexture"), size), item.get("mend", ()))
         if upside_down(ng):
             ng[..., 1] = 255 - ng[..., 1]
     ng[..., 3] = round(255 * item.get("gloss", 0.25))
@@ -400,7 +411,7 @@ def credit(path, items, credits):
     head = "Clothes"
     with open(path, encoding="utf-8") as fh:
         text = fh.read().split("\n" + head + "\n")[0].rstrip("\n")
-    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, their pictures made smaller and cut to what shows, the coveralls' in a plain colour.", ""]
+    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, their pictures made smaller and cut to what shows; the coveralls are in a plain colour, and the curved seams on the jeans' back pockets are taken out.", ""]
     for i in items:
         title, author, page, licence, pack = credits[i["item"]]
         lines += ["%s: \"%s\" by %s, %s" % (i["label"], title, author, licence), "    %s" % page,
