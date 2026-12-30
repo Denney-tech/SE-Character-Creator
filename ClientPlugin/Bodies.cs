@@ -38,6 +38,7 @@ namespace CharacterCreator
 		static readonly HashSet<string> s_used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);    // this game run
 		static readonly Dictionary<string, int> s_pinned = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);  // being made or loaded, by how many jobs
 		static readonly Dictionary<string, string[]> s_textures = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase); // each model's painted ones
+		static readonly Dictionary<string, Clothes> s_clothes = new Dictionary<string, Clothes>(StringComparer.OrdinalIgnoreCase);    // by the kit's mod
 		static List<string> s_addOns;       // this world's; null until asked for
 		static bool s_patchFailed;
 
@@ -58,6 +59,7 @@ namespace CharacterCreator
 			lock (s_lock)
 			{
 				s_mods.Clear();
+				s_clothes.Clear();
 				s_failed.Clear();
 				s_addOns = null;
 				Kit.Reset();
@@ -91,11 +93,28 @@ namespace CharacterCreator
 			}
 		}
 
-		/// <summary>Where the baked model for these values is, or would be.</summary>
-		public static string PathFor(Kit kit, IDictionary<string, float> values) => Path.Combine(CacheFolder, Baker.CacheName(kit, values));
+		/// <summary>The clothes there are for a kit in this world: its own mod's and the add-ons'.</summary>
+		public static Clothes ClothesFor(Kit kit)
+		{
+			lock (s_lock)
+			{
+				if (!s_clothes.TryGetValue(kit.ModRoot, out Clothes clothes))
+				{
+					var roots = new List<string> { kit.ModRoot };
+					roots.AddRange(s_addOns ?? (s_addOns = AddOns.Find()));
+					clothes = Clothes.Load(roots);
+					s_clothes.Add(kit.ModRoot, clothes);
+				}
+				return clothes;
+			}
+		}
+
+		/// <summary>Where the baked model for these values and what is worn is, or would be.</summary>
+		public static string PathFor(Kit kit, IDictionary<string, float> values, Dress dress) =>
+			Path.Combine(CacheFolder, Baker.CacheName(kit, values, suit: dress.Suit, worn: dress.Worn));
 
 		/// <summary>Bakes a model and paints its textures unless they are there already. Safe on any thread; throws when it fails.</summary>
-		public static void Make(Kit kit, IDictionary<string, float> values, string path, string what)
+		public static void Make(Kit kit, IDictionary<string, float> values, Dress dress, string path, string what)
 		{
 			lock (s_bakeLock)
 			{
@@ -119,7 +138,7 @@ namespace CharacterCreator
 				// s_textures has it, or a drop could follow.
 				MyRenderProxy.PreloadTextures(textures.ConvertAll(t => t.Path), TextureType.ColorMetal);
 				if (!there)
-					Baker.Bake(kit, values, path, textures);
+					Baker.Bake(kit, values, path, textures, suit: dress.Suit, worn: dress.Worn);
 				if (!there || painted > 0)
 					MyLog.Default.WriteLine("CharacterCreator: made " + what + " in " + watch.ElapsedMilliseconds + " ms (" + painted + " textures in " + paint + " ms): " + path);
 			}
@@ -208,8 +227,8 @@ namespace CharacterCreator
 					if (!Describe(definition, out Kit kit, out Presets presets, out string preset))
 						return null;
 					IDictionary<string, float> values = presets.Values(presets.Find(character));
-					string path = PathFor(kit, values);
-					Make(kit, values, path, character + " (preset " + preset + ")");
+					string path = PathFor(kit, values, Dress.None);
+					Make(kit, values, Dress.None, path, character + " (preset " + preset + ")");
 					Paint.Forget();
 					if (s_used.Add(path))
 					{

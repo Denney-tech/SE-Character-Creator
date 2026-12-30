@@ -11,8 +11,8 @@ namespace CharacterCreator
 {
 	/// <summary>
 	/// Keeps the player's own character in the body the player set with the sliders. Each frame it compares the model
-	/// the character draws with the one it should: the sliders' while their screen is open, else the saved body, else
-	/// the character's own preset. When they differ, the right model is baked and loaded in the background and put on
+	/// the character draws with the one it should: the sliders' while their screen is open, else the saved body in
+	/// the saved outfit, else the character's own preset. When they differ, the right model is baked and loaded in the background and put on
 	/// (see Refit). That covers a changed slider, OK and Cancel, spawning, another character and loading a world.
 	/// Everything here but Job.Run is on the game's main thread.
 	/// </summary>
@@ -25,16 +25,18 @@ namespace CharacterCreator
 		static IDictionary<string, float> s_preset;
 		static string s_wanted;                         // the model it should draw; null: to be worked out
 		static IDictionary<string, float> s_wantedValues;
+		static Dress s_wantedDress;
 		static bool s_wantedIsPreview;
 		static bool s_noted;                            // Bodies knows the character wears it
 
 		static Appearance s_appearance;                 // null: read the file again
 		static string s_previewKit;
 		static Dictionary<string, float> s_preview;
+		static Outfit s_previewOutfit;                  // null: the saved one
 		static Job s_job;
 		static bool s_off;
 
-		/// <summary>Shows these values on the character until EndPreview.</summary>
+		/// <summary>Shows these values on the character until EndPreview, with nothing on: clothes would hide the shape.</summary>
 		public static void Preview(string kit, IDictionary<string, float> values)
 		{
 			s_previewKit = kit;
@@ -42,10 +44,19 @@ namespace CharacterCreator
 			s_wanted = null;
 		}
 
-		/// <summary>Back to the saved body.</summary>
+		/// <summary>Shows the saved body in this outfit until EndPreview.</summary>
+		public static void Preview(string kit, Outfit outfit)
+		{
+			s_previewKit = kit;
+			s_previewOutfit = outfit.Copy();
+			s_wanted = null;
+		}
+
+		/// <summary>Back to the saved body and outfit.</summary>
 		public static void EndPreview()
 		{
 			s_preview = null;
+			s_previewOutfit = null;
 			s_wanted = null;
 			Paint.Forget();
 		}
@@ -102,7 +113,7 @@ namespace CharacterCreator
 				if (job == null || job.Path != s_wanted)
 				{
 					Leftovers.Note(s_wanted);
-					s_job = new Job(s_kit, s_wantedValues, s_wanted);
+					s_job = new Job(s_kit, s_wantedValues, s_wantedDress, s_wanted);
 					Parallel.Start(s_job.Run);
 					return;
 				}
@@ -136,7 +147,13 @@ namespace CharacterCreator
 		static void Fail(string path, Exception e)
 		{
 			s_failed.Add(path);
-			MyLog.Default.WriteLine("CharacterCreator: could not make your character's body, it keeps the one it has: " + e);
+			if (s_wantedDress.IsBare || path != s_wanted)
+			{
+				MyLog.Default.WriteLine("CharacterCreator: could not make your character's body, it keeps the one it has: " + e);
+				return;
+			}
+			s_wanted = null;            // Decide now leaves the clothes out
+			MyLog.Default.WriteLine("CharacterCreator: could not dress your character, it goes without what you chose: " + e);
 		}
 
 		/// <summary>Looks a character definition up once, not each frame.</summary>
@@ -175,9 +192,17 @@ namespace CharacterCreator
 					MyLog.Default.WriteLine("CharacterCreator: could not read " + Appearance.FilePath + ", characters keep their presets: " + e);
 				}
 			}
-			s_wantedIsPreview = s_preview != null && string.Equals(s_previewKit, s_kit.Name, StringComparison.OrdinalIgnoreCase);
-			s_wantedValues = s_wantedIsPreview ? s_preview : Appearance.Over(s_preset, s_appearance.Body(s_kit.Name));
-			s_wanted = Bodies.PathFor(s_kit, s_wantedValues);
+			s_wantedIsPreview = (s_preview != null || s_previewOutfit != null) && string.Equals(s_previewKit, s_kit.Name, StringComparison.OrdinalIgnoreCase);
+			bool shaping = s_wantedIsPreview && s_preview != null;
+			s_wantedValues = shaping ? s_preview : Appearance.Over(s_preset, s_appearance.Body(s_kit.Name));
+			Outfit outfit = shaping ? null : s_wantedIsPreview ? s_previewOutfit : s_appearance.Outfit(s_kit.Name);
+			s_wantedDress = Dress.For(s_kit, Bodies.ClothesFor(s_kit), outfit);
+			s_wanted = Bodies.PathFor(s_kit, s_wantedValues, s_wantedDress);
+			if (s_failed.Contains(s_wanted) && !s_wantedDress.IsBare)
+			{
+				s_wantedDress = Dress.None;
+				s_wanted = Bodies.PathFor(s_kit, s_wantedValues, s_wantedDress);
+			}
 			s_noted = false;
 		}
 
@@ -189,12 +214,14 @@ namespace CharacterCreator
 			public Exception Error;
 			readonly Kit m_kit;
 			readonly IDictionary<string, float> m_values;
+			readonly Dress m_dress;
 			volatile bool m_done;
 
-			public Job(Kit kit, IDictionary<string, float> values, string path)
+			public Job(Kit kit, IDictionary<string, float> values, Dress dress, string path)
 			{
 				m_kit = kit;
 				m_values = values;
+				m_dress = dress;
 				Path = path;
 			}
 
@@ -206,7 +233,7 @@ namespace CharacterCreator
 				Bodies.Pin(Path);
 				try
 				{
-					Bodies.Make(m_kit, m_values, Path, "your body");
+					Bodies.Make(m_kit, m_values, m_dress, Path, "your body");
 					Model = MyModels.GetModelOnlyData(Path);
 					if (Model.Bones == null)
 						Model.LoadAnimationData(forceReload: true);

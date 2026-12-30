@@ -14,6 +14,8 @@ namespace CharacterCreator
 	/// &lt;Appearance&gt;
 	///   &lt;Body Kit="Female"&gt;&lt;Value Name="muscle" Value="0.7" /&gt;...&lt;/Body&gt;
 	///   &lt;Preset Kit="Female" Name="Mine"&gt;...&lt;/Preset&gt;
+	///   &lt;Outfit Kit="Female" Suit="0"&gt;&lt;Wear Id="cc.tee" /&gt;...&lt;/Outfit&gt;
+	///   &lt;OutfitPreset Kit="Female" Name="Work" Suit="0"&gt;...&lt;/OutfitPreset&gt;
 	/// &lt;/Appearance&gt;
 	/// </code>
 	/// Values left out are the character's own (see Presets). Used from the game's main thread only.
@@ -22,6 +24,9 @@ namespace CharacterCreator
 	{
 		readonly Dictionary<string, Dictionary<string, float>> m_bodies = new Dictionary<string, Dictionary<string, float>>(StringComparer.OrdinalIgnoreCase);
 		readonly Dictionary<string, SortedDictionary<string, Dictionary<string, float>>> m_presets = new Dictionary<string, SortedDictionary<string, Dictionary<string, float>>>(StringComparer.OrdinalIgnoreCase);
+
+		readonly Dictionary<string, Outfit> m_outfits = new Dictionary<string, Outfit>(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, SortedDictionary<string, Outfit>> m_outfitPresets = new Dictionary<string, SortedDictionary<string, Outfit>>(StringComparer.OrdinalIgnoreCase);
 
 		public static string FilePath => Path.Combine(MyFileSystem.UserDataPath, "CharacterCreator", "Appearance.xml");
 
@@ -37,6 +42,10 @@ namespace CharacterCreator
 				a.m_bodies[Attribute(e, "Kit")] = ReadValues(e);
 			foreach (XElement e in root.Elements("Preset"))
 				a.PresetsOf(Attribute(e, "Kit"))[Attribute(e, "Name")] = ReadValues(e);
+			foreach (XElement e in root.Elements("Outfit"))
+				a.m_outfits[Attribute(e, "Kit")] = ReadOutfit(e);
+			foreach (XElement e in root.Elements("OutfitPreset"))
+				a.OutfitsOf(Attribute(e, "Kit"))[Attribute(e, "Name")] = ReadOutfit(e);
 			return a;
 		}
 
@@ -61,6 +70,13 @@ namespace CharacterCreator
 			{
 				foreach (KeyValuePair<string, Dictionary<string, float>> p in kit.Value)
 					root.Add(new XElement("Preset", new XAttribute("Kit", kit.Key), new XAttribute("Name", p.Key), WriteValues(p.Value)));
+			}
+			foreach (KeyValuePair<string, Outfit> o in m_outfits)
+				root.Add(new XElement("Outfit", new XAttribute("Kit", o.Key), WriteOutfit(o.Value)));
+			foreach (KeyValuePair<string, SortedDictionary<string, Outfit>> kit in m_outfitPresets)
+			{
+				foreach (KeyValuePair<string, Outfit> o in kit.Value)
+					root.Add(new XElement("OutfitPreset", new XAttribute("Kit", kit.Key), new XAttribute("Name", o.Key), WriteOutfit(o.Value)));
 			}
 			string path = FilePath;
 			Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -88,6 +104,36 @@ namespace CharacterCreator
 				m_presets.Add(kit, p);
 			}
 			return p;
+		}
+
+		/// <summary>What the player's character of a kit wears; null when never chosen.</summary>
+		public Outfit Outfit(string kit) => m_outfits.TryGetValue(kit, out Outfit o) ? o : null;
+
+		public void SetOutfit(string kit, Outfit outfit) => m_outfits[kit] = outfit.Copy();
+
+		/// <summary>The outfits the player has named for a kit.</summary>
+		public SortedDictionary<string, Outfit> OutfitsOf(string kit)
+		{
+			if (!m_outfitPresets.TryGetValue(kit, out SortedDictionary<string, Outfit> o))
+			{
+				o = new SortedDictionary<string, Outfit>(StringComparer.OrdinalIgnoreCase);
+				m_outfitPresets.Add(kit, o);
+			}
+			return o;
+		}
+
+		static object[] WriteOutfit(Outfit outfit)
+		{
+			var all = new List<object> { new XAttribute("Suit", outfit.Suit ? "1" : "0") };
+			all.AddRange(outfit.Pieces.Select(id => new XElement("Wear", new XAttribute("Id", id))));
+			return all.ToArray();
+		}
+
+		static Outfit ReadOutfit(XElement e)
+		{
+			var outfit = new Outfit { Suit = (string)e.Attribute("Suit") == "1" };
+			outfit.Pieces.AddRange(e.Elements("Wear").Select(w => Attribute(w, "Id")));
+			return outfit;
 		}
 
 		static IEnumerable<XElement> WriteValues(Dictionary<string, float> values) =>
