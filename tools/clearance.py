@@ -86,12 +86,18 @@ class Body:
         area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) * solid[part[::3]]
         rng = np.random.default_rng(1)
         t = rng.choice(len(tri), PLACES, p=area / area.sum())
-        self.v = v[3 * t]
+        # a place anywhere in its triangle: the corners are posed each by its own bones, then blended
+        r = np.sqrt(rng.random(PLACES))
+        q = rng.random(PLACES)
+        self.share = np.stack([1 - r, r * (1 - q), r * q], 1)
+        corners = v[3 * t[:, None] + np.arange(3)]
         self.is_pack = self.pack[part[3 * t]]
         self.height = tri[solid[part[::3]]][:, :, 1].max()
-        self.bones, w = self.v[:, 8:12].astype(int), self.v[:, 12:16].astype(np.float64)
-        self.weights = w / w.sum(1, keepdims=True)
-        self.main = self.bones[np.arange(PLACES), w.argmax(1)]
+        self.at = np.concatenate([corners[:, :, :3], np.ones((PLACES, 3, 1))], 2).astype(np.float64)
+        self.bones, w = corners[:, :, 8:12].astype(int), corners[:, :, 12:16].astype(np.float64)
+        self.weights = w / w.sum(2, keepdims=True)
+        most = np.arange(PLACES), self.share.argmax(1)      # the nearest corner says which body part it is
+        self.main = self.bones[most][np.arange(PLACES), w[most].argmax(1)]
         self.skin = skin
         self.poses = np.fromfile(os.path.join(folder, "poses.bin"), np.float32).reshape(-1, n, 4, 4).astype(np.float64)
         self.clips, at = {}, 0
@@ -105,8 +111,8 @@ class Body:
         at, n = self.clips[clip]
         pose = self.poses[at + min(n - 1, int(n * when))]
         m = self.skin @ pose
-        p = np.c_[self.v[:, :3], np.ones(PLACES)]
-        out = sum(self.weights[:, k, None] * np.einsum("ni,nij->nj", p, m[self.bones[:, k]])[:, :3] for k in range(4))
+        posed = sum(self.weights[:, :, k, None] * np.einsum("nci,ncij->ncj", self.at, m[self.bones[:, :, k]])[:, :, :3] for k in range(4))
+        out = (self.share[:, :, None] * posed).sum(1)
         joints = pose[:, 3, :3]
         a = joints[self.main]
         child = {"SE_Rig%s%s" % (s, x): "SE_Rig%s%s" % (s, y) for s in "LR" for x, y in (("Thigh", "Calf"), ("Calf", "Foot"), ("Upperarm", "Forearm1"))}
@@ -185,7 +191,10 @@ def measure(job):
 def main(mod, out, text, worst, plugin, reuse, bodies):
     mod, out = os.path.abspath(mod), os.path.abspath(out)
     exe = offline()
-    work = os.path.join(out, "mod")
+    work = os.path.join(out, "clearance_mod")              # deleted: a name nothing else has
+    real, scratch = (os.path.normcase(os.path.realpath(x)) for x in (mod, work))
+    if (real + os.sep).startswith(scratch + os.sep):
+        raise SystemExit("error: MOD is in %s, which this deletes; choose another OUT_FOLDER" % work)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     stage(mod, bodies, work, plugin)
