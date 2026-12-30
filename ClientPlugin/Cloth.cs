@@ -29,6 +29,7 @@ namespace CharacterCreator
 		const float UnderReach = 0.025f;    // m: a piece worn beneath, further away than this, is not in the way
 		const float Small = 0.05f;          // m: a part of a piece up to this size is hard
 		const float LayerWidth = 0.012f;    // m: points of a piece this near, and further apart in height than LayerApart, are in two layers of it
+		const float SheetsApart = 0.002f;   // m between two unjoined parts of a piece
 		const float LayerApart = 0.0015f;
 		const int MostTwins = 8;
 		const float MostDepth = 0.01f;
@@ -52,6 +53,7 @@ namespace CharacterCreator
 		Vector2[] m_picture;
 		int[] m_indices;
 		List<int> m_faces;          // in points: what bends ...
+		List<List<int>> m_sheets;   // ... the same in parts that aren't joined, as a shirt and the dungarees over it ...
 		List<Part> m_hard;          // ... and what doesn't
 
 		public int Points => m_at.Length;
@@ -149,9 +151,24 @@ namespace CharacterCreator
 			Garments.KeepOff(faces, skin, at, p => laid.Room[p - first], Reach, twins: Twins);
 			if (under.Count > 0)
 				Garments.KeepOff(faces, under, at, p => Apart + laid.Depth[p - first], UnderReach, ends: true, twins: Twins);
+			Stack(laid.Sheets, at, first, skin);
 			Carry(laid.At, at, first);
 
 			int[] Twins(int p) => Array.ConvertAll(laid.Twins[p - first], i => first + i);
+		}
+
+		/// <summary>Keeps each sheet off those beneath it.</summary>
+		static void Stack(List<List<int>> sheets, Vector3[] at, int first, List<int> skin)
+		{
+			var beneath = new List<int>();
+			for (int i = 0; i < sheets.Count; i++)
+			{
+				List<int> faces = sheets[i].ConvertAll(p => first + p);
+				if (i > 0)
+					Garments.KeepOff(faces, beneath, at, p => SheetsApart, UnderReach, ends: true);
+				if (i + 1 < sheets.Count)
+					beneath.AddRange(Garments.Outside(faces, skin, at, Reach));
+			}
 		}
 
 		static void Layers(Laid laid, float[] height)
@@ -241,17 +258,22 @@ namespace CharacterCreator
 		{
 			m_faces = new List<int>();
 			m_hard = new List<Part>();
+			m_sheets = new List<List<int>>();
 			var small = new List<List<int>>();
 			foreach (List<int> part in Suit.Pieces(new List<int>(Array.ConvertAll(m_indices, i => m_point[i]))))
 			{
-				if (Suit.Size(m_at, new HashSet<int>(part)) > Small)
-					m_faces.AddRange(part);
-				else
+				if (Suit.Size(m_at, new HashSet<int>(part)) <= Small)
+				{
 					small.Add(part);
+					continue;
+				}
+				m_faces.AddRange(part);
+				m_sheets.Add(part);
 			}
 			if (m_faces.Count == 0)
 			{
 				small.ForEach(m_faces.AddRange);
+				m_sheets.Add(m_faces);
 				return;
 			}
 			var cloth = new List<int>(new HashSet<int>(m_faces));
@@ -291,18 +313,60 @@ namespace CharacterCreator
 			m_at.CopyTo(both, first);
 			List<int> faces = m_faces.ConvertAll(i => first + i);
 			skin = Garments.Near(skin, faces, both, Reach);
-			Garments.KeepOff(faces, skin, both, p => Least, Reach);
-			Carry(m_at, both, first);
-			var laid = new Laid { At = new Vector3[m_at.Length], Room = new float[m_at.Length], Skin = skin };
-			Array.Copy(both, first, laid.At, 0, laid.At.Length);
 			var height = new float[m_at.Length];
 			for (int i = 0; i < height.Length; i++)
 				height[i] = float.NaN;
+			Garments.Heights(faces, skin, both, Reach, (p, h) => height[p - first] = h);
+			List<List<int>> sheets = InOrder(height);
+			Garments.KeepOff(faces, skin, both, p => Least, Reach);
+			Stack(sheets, both, first, skin);
+			Carry(m_at, both, first);
+			var laid = new Laid { At = new Vector3[m_at.Length], Room = new float[m_at.Length], Skin = skin, Sheets = sheets };
+			Array.Copy(both, first, laid.At, 0, laid.At.Length);
 			Garments.Heights(faces, skin, both, Reach, (p, h) => height[p - first] = Math.Max(h, Least));
 			Layers(laid, height);
 			for (int i = 0; i < height.Length; i++)
 				laid.Room[i] = float.IsNaN(height[i]) ? Least : Math.Min(height[i] - laid.Depth[i], Kept) + laid.Depth[i];
 			return laid;
+		}
+
+		/// <summary>The sheets, innermost first: which of two lies over the other is told where they are close.</summary>
+		List<List<int>> InOrder(float[] height)
+		{
+			var points = m_sheets.ConvertAll(s => new List<int>(new HashSet<int>(s)));
+			var over = new int[points.Count];           // how many sheets each lies over
+			for (int a = 0; a < points.Count; a++)
+			{
+				for (int b = a + 1; b < points.Count; b++)
+				{
+					double higher = 0;
+					foreach (int i in points[a])
+					{
+						int near = -1;
+						float best = LayerWidth * LayerWidth;
+						foreach (int j in points[b])
+						{
+							float d = (m_at[j] - m_at[i]).LengthSquared();
+							if (d < best && !float.IsNaN(height[j]))
+							{
+								best = d;
+								near = j;
+							}
+						}
+						if (near >= 0 && !float.IsNaN(height[i]))
+							higher += height[i] - height[near];
+					}
+					if (higher > 0)
+						over[a]++;
+					else if (higher < 0)
+						over[b]++;
+				}
+			}
+			var order = new List<int>();
+			for (int i = 0; i < over.Length; i++)
+				order.Add(i);
+			order.Sort((a, b) => over[a] != over[b] ? over[a].CompareTo(over[b]) : a.CompareTo(b));
+			return order.ConvertAll(i => m_sheets[i]);
 		}
 
 		/// <summary>Takes the hard parts along with the cloth round them, which went from its places in from to those in at.</summary>
@@ -341,6 +405,7 @@ namespace CharacterCreator
 			public float[] Room;        // the least distance each point keeps to the skin
 			public float[] Depth;       // how far each lies above the lowest of the piece near it ...
 			public int[][] Twins;       // ... and the points of the piece's other layers there: a hem, a collar or a pocket has some
+			public List<List<int>> Sheets;     // innermost first
 			public List<int> Skin;      // the faces it lies over: a hand beside the hip is none of a skirt's
 		}
 	}

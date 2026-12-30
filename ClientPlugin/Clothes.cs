@@ -12,13 +12,14 @@ namespace CharacterCreator
 	/// <code>
 	/// &lt;Clothes&gt;
 	///   &lt;Kit Name="Female" Order="..." /&gt;
-	///   &lt;Piece Id="cc.boots" Label="Boots" Slots="Boots" Layer="15"&gt;
+	///   &lt;Piece Id="cc.boots" Label="Boots" Slots="Boots" Layer="15" Textures="boots"&gt;
 	///     &lt;On Kit="Female" File="Female\cc.boots.ccw" Heel="0.03" Ball="0.03" /&gt;
 	///   &lt;/Piece&gt;
 	/// &lt;/Clothes&gt;
 	/// </code>
 	/// Order is the kit's vertex order the pieces were made for. A piece takes one or more slots, lies over those of a lower Layer, and
-	/// comes in a shape for each kit it fits; Heel and Ball are its sole (see Footing), Clear says its cloth can be seen through.
+	/// comes in a shape for each kit it fits; Heel and Ball are its sole (see Footing), Clear says its cloth can be seen through; Textures
+	/// is the name of its maps in the mod's Textures\CharacterCreator\Clothes.
 	/// Ids are saved with players' outfits and stay the same for good. Read-only after loading.
 	/// </summary>
 	public sealed class Clothes
@@ -92,7 +93,7 @@ namespace CharacterCreator
 					Slots = Required(e, "Slots", path).Split(s_space, StringSplitOptions.RemoveEmptyEntries),
 					Layer = (int)e.Attribute("Layer"),
 					Clear = (string)e.Attribute("Clear") == "1",
-					Textures = Path.Combine(root, "Textures", Presets.Folder, Folder),
+					Textures = Path.Combine(root, "Textures", Presets.Folder, Folder, Required(e, "Textures", path)),
 				};
 				foreach (XElement on in e.Elements("On"))
 				{
@@ -118,7 +119,7 @@ namespace CharacterCreator
 			public string[] Slots;
 			public int Layer;
 			public bool Clear;
-			public string Textures;         // the folder they are in
+			public string Textures;         // their path, up to what each map's name ends in
 
 			/// <summary>Named after the slot, so the game's lists of materials to hide in first person can name it.</summary>
 			public string Material => Cloth.MaterialPrefix + Slots[0];
@@ -126,11 +127,11 @@ namespace CharacterCreator
 			public MyMaterialDescriptor Look()
 			{
 				var look = new MyMaterialDescriptor(Material) { TechniqueEnum = Clear ? MyMeshDrawTechnique.ALPHA_MASKED : MyMeshDrawTechnique.MESH };
-				look.Textures["ColorMetalTexture"] = Path.Combine(Textures, Id + "_cm.dds");
-				look.Textures["NormalGlossTexture"] = Path.Combine(Textures, Id + "_ng.dds");
-				look.Textures["AddMapsTexture"] = Path.Combine(Textures, Id + "_add.dds");
+				look.Textures["ColorMetalTexture"] = Textures + "_cm.dds";
+				look.Textures["NormalGlossTexture"] = Textures + "_ng.dds";
+				look.Textures["AddMapsTexture"] = Textures + "_add.dds";
 				if (Clear)
-					look.Textures["AlphamaskTexture"] = Path.Combine(Textures, Id + "_alphamask.dds");
+					look.Textures["AlphamaskTexture"] = Textures + "_alphamask.dds";
 				return look;
 			}
 		}

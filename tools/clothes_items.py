@@ -1,6 +1,7 @@
 """The clothes of the main mod (see tools/clothes.py). Every item is CC0. Ids are saved with players' outfits: only add, never rename.
 
 id, item, label, slots it takes, layer (a piece lies over those with a lower one), kits, and what else is done to it:
+part: of an outfit made of parts that aren't joined, only the one that reaches lowest ("bottom") or all but that one ("top")
 gloss: how smooth it is, 0..1        metal: how much of it is metal, 0..1        faces: triangles it is thinned to
 page: where it is said to be CC0, when its own file says nothing of a licence
 """
@@ -8,18 +9,49 @@ PACKS = "https://static.makehumancommunity.org/assets/assetpacks/"
 BOTH = ("Female", "Male")
 WOMEN = ("Female",)
 MEN = ("Male",)
+TUCKED, SHOES, LEGS, SHIRT, HIGH, JACKET, PLATES = 10, 15, 20, 30, 35, 40, 50       # layers
 
-CLOTHES = [dict(zip(("id", "item", "label", "slots", "layer", "kits"), row[:6]), **(row[6] if len(row) > 6 else {})) for row in (
-    ("cc.tee", "toigo_basic_tucked_t-shirt", "T-shirt", "Top", 10, BOTH),
-    ("cc.polo", "namuhekam_male_polo_shirt", "Polo shirt", "Top", 30, MEN),
-    ("cc.sweater", "toigo_fisherman_sweater", "Fisherman's sweater", "Top", 30, BOTH),
-    ("cc.trousers", "toigo_wool_pants", "Wool trousers", "Bottoms", 20, BOTH),
-    ("cc.cargo", "cortu_cargo_pants", "Work trousers", "Bottoms", 20, BOTH, {"page": PACKS + "pants01.html"}),
-    ("cc.skirt-long", "toigo_long_full_skirt", "Long full skirt", "Bottoms", 20, WOMEN),
-    ("cc.dress-shift", "toigo_shift_dress", "Shift dress", "Top Bottoms", 20, WOMEN),
-    ("cc.workwear", "male_worksuit01", "Dungarees and T-shirt", "Top Bottoms", 20, MEN),
-    ("cc.boots-ankle", "toigo_ankle_boots_female", "Ankle boots", "Boots", 15, WOMEN, {"gloss": 0.45}),
-    ("cc.boots-ankle-m", "toigo_ankle_boots_male", "Ankle boots", "Boots", 15, MEN, {"gloss": 0.45}),
-    ("cc.shoes-leather", "shoes01", "Leather shoes and socks", "Boots", 15, BOTH, {"gloss": 0.5}),
-    ("cc.gloves", "toigo_gloves_short", "Gloves", "Gloves", 15, BOTH, {"gloss": 0.35}),
-)]
+
+def table(rows):
+    return [dict(zip(("id", "item", "label", "slots", "layer", "kits"), row[:6]), **(row[6] if len(row) > 6 else {})) for row in rows]
+
+
+CLOTHES = table((
+    ("cc.tee", "toigo_basic_tucked_t-shirt", "T-shirt, tucked in", "Top", TUCKED, BOTH),
+    ("cc.tee-white", "male_casualsuit06", "White T-shirt", "Top", SHIRT, MEN, {"part": "top"}),
+    ("cc.sweater", "toigo_fisherman_sweater", "Fisherman's sweater", "Top", SHIRT, BOTH),
+    ("cc.shirt-striped", "male_casualsuit03", "Striped shirt", "Top", SHIRT, MEN, {"part": "top"}),
+    ("cc.blouse-striped", "female_elegantsuit01", "Striped blouse", "Top", SHIRT, WOMEN, {"part": "top"}),
+    ("cc.jacket-field", "male_casualsuit05", "Field jacket and shirt", "Top", JACKET, MEN, {"part": "top"}),
+    ("cc.jacket-suit", "male_elegantsuit01", "Suit jacket and tie", "Top", JACKET, MEN, {"part": "top"}),
+    ("cc.top-sport", "female_sportsuit01", "Sports top", "Top", TUCKED, WOMEN, {"part": "top"}),
+    ("cc.trousers", "toigo_wool_pants", "Wool trousers", "Bottoms", LEGS, BOTH),
+    ("cc.trousers-suit", "male_elegantsuit01", "Suit trousers", "Bottoms", LEGS, MEN, {"part": "bottom"}),
+    ("cc.cargo", "cortu_cargo_pants", "Work trousers", "Bottoms", LEGS, BOTH, {"page": PACKS + "pants01.html"}),
+    ("cc.jeans", "male_casualsuit03", "Jeans", "Bottoms", LEGS, MEN, {"part": "bottom"}),
+    ("cc.jeans-w", "female_casualsuit01", "Jeans", "Bottoms", LEGS, WOMEN, {"part": "bottom"}),
+    ("cc.leggings", "female_sportsuit01", "Sports leggings", "Bottoms", LEGS, WOMEN, {"part": "bottom"}),
+    ("cc.shorts-jeans", "cortu_jeans_shorts", "Denim shorts", "Bottoms", LEGS, WOMEN, {"page": PACKS + "pants01.html"}),
+    ("cc.skirt-pencil", "female_elegantsuit01", "Pencil skirt", "Bottoms", LEGS, WOMEN, {"part": "bottom"}),
+    ("cc.skirt-tiered", "toigo_tiered_mini_skirt", "Tiered mini skirt", "Bottoms", LEGS, WOMEN),
+    ("cc.skirt-long", "toigo_long_full_skirt", "Long full skirt", "Bottoms", LEGS, WOMEN),
+    ("cc.dress-shift", "toigo_shift_dress", "Shift dress", "Top Bottoms", LEGS, WOMEN),
+    ("cc.dress-midi", "toigo_halter_dress_midi", "Halter dress", "Top Bottoms", LEGS, WOMEN),
+    ("cc.denim", "male_casualsuit01", "Denim shirt and trousers", "Top Bottoms", LEGS, MEN),
+    ("cc.workwear", "male_worksuit01", "Dungarees and T-shirt", "Top Bottoms", LEGS, MEN),
+    ("cc.suit-skirt", "toigo_female_suit", "Suit with skirt", "Top Bottoms", LEGS, WOMEN),
+    ("cc.bodysuit", "matcreator_mc-bodysuit-2021", "Bodysuit", "Top Bottoms", TUCKED, BOTH, {"gloss": 0.4}),
+    ("cc.robe", "donitz_monk_robe", "Hooded robe, hood off", "Top Bottoms", JACKET, BOTH),
+    ("cc.mail", "rehmanpolanski_viking_tunic", "Mail tunic", "Top", SHIRT, MEN),
+    ("cc.trousers-leather", "rehmanpolanski_viking_pants", "Padded trousers", "Bottoms", LEGS, MEN),
+    ("cc.armour", "matcreator_mc-scifi-armor_jupiter7", "Armour plates", "Armour", PLATES, BOTH, {"gloss": 0.5}),
+    ("cc.boots-ankle", "toigo_ankle_boots_female", "Ankle boots", "Boots", SHOES, WOMEN, {"gloss": 0.45, "picture": ("toigo_ankle_boots_male", "BootsAnkleM.png")}),
+    ("cc.boots-ankle-m", "toigo_ankle_boots_male", "Ankle boots", "Boots", SHOES, MEN, {"gloss": 0.45}),
+    ("cc.boots-leather", "rehmanpolanski_viking_boots", "Leather boots", "Boots", HIGH, MEN, {"gloss": 0.35}),
+    ("cc.shoes-leather", "shoes01", "Leather shoes and socks", "Boots", SHOES, BOTH, {"gloss": 0.5}),
+    ("cc.shoes-black", "shoes03", "Black shoes", "Boots", SHOES, BOTH, {"gloss": 0.5}),
+    ("cc.trainers", "shoes06", "Trainers and socks", "Boots", SHOES, BOTH, {"gloss": 0.35}),
+    ("cc.flats", "toigo_ballet_flats", "Ballet flats", "Boots", SHOES, WOMEN, {"gloss": 0.45}),
+    ("cc.gloves", "toigo_gloves_short", "Gloves", "Gloves", SHOES, BOTH, {"gloss": 0.35}),
+    ("cc.gloves-long", "toigo_gloves_long", "Long gloves", "Gloves", SHOES, WOMEN, {"gloss": 0.35}),
+))

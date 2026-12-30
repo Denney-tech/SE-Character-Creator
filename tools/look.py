@@ -126,7 +126,7 @@ def beards(at, lips):
     return out, {name: area * bare for name, area in areas.items()}
 
 
-LICENCES = {"CC0": r"cc-?0\b", "CC BY": r"cc[-_ ]by\b(?![-_ ]*(sa|nc|nd))"}
+LICENCES = {"CC0": r"cc-?0\b", "CC BY": r"cc[-_ ]*by\b(?![-_ ]*(sa|nc|nd))"}
 
 
 def fitted(clothes, name, body, licence="CC0"):
@@ -145,7 +145,7 @@ def fitted(clothes, name, body, licence="CC0"):
         if w[0] in ("x_scale", "y_scale", "z_scale"):
             axis = {"x": 0, "y": 2, "z": 1}[w[0][0]]            # MakeHuman's up is y, Blender's z
             scale[w[0][0]] = abs(body[int(w[1]), axis] - body[int(w[2]), axis]) / float(w[3])
-        elif w[0] in ("l_shear_x", "l_shear_y", "l_shear_z"):   # an older form: where the two lay, not how far apart
+        elif re.fullmatch(r"(l_)?shear_[xyz]", w[0]):           # an older form: where the two lay, not how far apart
             axis = {"x": 0, "y": 2, "z": 1}[w[0][-1]]
             scale[w[0][-1]] = abs(body[int(w[1]), axis] - body[int(w[2]), axis]) / abs(float(w[3]) - float(w[4]))
         elif w[0] == "obj_file":
@@ -156,7 +156,7 @@ def fitted(clothes, name, body, licence="CC0"):
             rows.append([float(x) for x in w])
         elif reading and len(w) == 1 and w[0].isdigit():
             rows.append([float(w[0]), 0, 0, 1, 0, 0, 0, 0, 0])
-        elif reading:
+        elif reading and rows:                              # some files have a few other lines first
             break
     r = np.array(rows)
     at = sum(r[:, 3 + k, None] * body[r[:, k].astype(int)] for k in range(3))

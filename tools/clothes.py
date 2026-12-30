@@ -1,11 +1,12 @@
 r"""Makes clothes from MakeHuman community items for a mod: a file per piece and kit, and their textures.
 
-usage: python -I tools/clothes.py KITS MOD CLOTHES[;CLOTHES...] Female=BASE_SAMPLE Male=BASE_SAMPLE [--only ID,...] [--no-textures]
+usage: python -I tools/clothes.py KITS MOD CLOTHES[;CLOTHES...] Female=BASE_SAMPLE Male=BASE_SAMPLE [--extras] [--only ID,...] [--no-textures]
 
 KITS holds the kits (tools/kit.py, and tools/cage.py's Cage.ccs in each), CLOTHES the folders with one per item, each BASE_SAMPLE a kit's
 base sample (scene.npz, helpers.npy). Into MOD go CharacterCreator\Clothes\Clothes.xml with KIT\ID.ccw beside it, and
 Textures\CharacterCreator\Clothes. The items are those of tools/clothes_items.py; each must say in its own file that it is CC0,
-or say nothing there and have its page named in the list (page).
+or say nothing there and have its page named in the list (page). With --extras they are the CC BY ones of tools/extras_clothes.py, for
+the Extras mod (built first by tools/extras.py), whose CREDITS.txt gets a line for each.
 
 An item's own ties (.mhclo) say which points of the body, or of the cage round it, each of its points follows, so it goes along with every
 slider; its bone weights come from the skin nearest to it. ClientPlugin/Cloth.cs reads a piece:
@@ -32,6 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cage  # noqa: E402
 import extras  # noqa: E402
+import extras_clothes  # noqa: E402
 import kit  # noqa: E402
 import look  # noqa: E402
 import textures  # noqa: E402
@@ -127,7 +129,7 @@ def ties_of(clothes, name):
             rows.append([float(x) for x in w[:6]])
         elif reading and len(w) == 1 and w[0].isdigit():
             rows.append([float(w[0]), 0, 0, 1, 0, 0])
-        elif reading and w and not w[0].startswith("#"):
+        elif reading and rows and w and not w[0].startswith("#"):
             break
     r = np.array(rows)
     return r[:, :3].astype(int), r[:, 3:]
@@ -138,6 +140,10 @@ def piece(item, clothes, ground):
     folder = folder_of(clothes, item["item"])
     at, faces, uvs = look.fitted(folder, item["item"], ground.blender, None if item.get("page") else item.get("licence", "CC0"))
     faces = np.array(faces)
+    if item.get("part"):
+        joined = extras.pieces(faces, len(at))[faces[:, 0, 0]]
+        low = joined[np.argmin(at[faces[:, :, 0]][:, :, 1].min(1))]
+        faces = faces[(joined == low) == (item["part"] == "bottom")]
     tie, share = ties_of(folder, item["item"])
     if len(tie) < len(at):
         raise SystemExit("error: %s has points tied to nothing" % item["item"])
@@ -290,6 +296,12 @@ def shown(faces, uvs, size):
     return np.asarray(im) > 0
 
 
+def painted_as(item):
+    """The name of the piece's textures: those cut from one outfit, with the same finish, share them."""
+    name = re.sub(r"[^a-z0-9]+", "_", item["item"].lower())
+    return name + "".join("_%s%g" % (k, item[k]) for k in ("gloss", "metal") if k in item) + ("_" + item["picture"][0] if "picture" in item else "")
+
+
 def paint(item, clothes, out, faces, uvs):
     """The piece's textures; returns whether parts of it are see-through."""
     folder = folder_of(clothes, item["item"])
@@ -300,6 +312,8 @@ def paint(item, clothes, out, faces, uvs):
         return p if os.path.isfile(p) else None
 
     src = named("diffuseTexture")
+    if item.get("picture"):                                 # another item's, made for the same places
+        src = os.path.join(folder_of(clothes, item["picture"][0]), *item["picture"])
     size = 64
     if src:
         with Image.open(src) as im:
@@ -309,7 +323,7 @@ def paint(item, clothes, out, faces, uvs):
         px = np.full((size, size, 4), 255, np.uint8)
         px[..., :3] = [round(255 * float(x)) for x in mat.get("diffuseColor", "0.5 0.5 0.5").split()[:3]]
     clear = bool((px[..., 3][shown(faces, uvs, size)] < 100).mean() > 0.002)
-    name = os.path.join(out, item["id"])
+    name = os.path.join(out, painted_as(item))
     if clear:
         mask = np.repeat(px[..., 3:], 4, 2)
         mask[..., 3] = 255
@@ -332,8 +346,29 @@ def paint(item, clothes, out, faces, uvs):
     return clear
 
 
-def main(kits, mod, clothes, bases, only, with_textures, items=CLOTHES):
+def credit(path, items, credits):
+    """Adds the clothes to the Extras mod's list of credits, in place of any it has."""
+    head = "Clothes"
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read().split("\n" + head + "\n")[0].rstrip("\n")
+    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, and their pictures made smaller.", ""]
+    for i in items:
+        title, author, page, licence, pack = credits[i["item"]]
+        lines += ["%s: \"%s\" by %s, %s" % (i["label"], title, author, licence), "    %s" % page,
+                  "    from https://static.makehumancommunity.org/assets/assetpacks/%s.html" % pack]
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text + "\n".join(lines) + "\n")
+
+
+def main(kits, mod, clothes, bases, only, with_textures, more):
     clothes = clothes.split(";")
+    items = CLOTHES
+    if more:
+        items = [dict(i, licence="CC BY") for i in extras_clothes.CLOTHES]
+        missing = [i["item"] for i in items if i["item"] not in extras_clothes.CREDITS]
+        if missing:
+            raise SystemExit("error: no credit for " + ", ".join(missing))
+        credit(os.path.join(mod, "CharacterCreator", "Extras", "CREDITS.txt"), items, extras_clothes.CREDITS)
     items = [i for i in items if not only or i["id"] in only]
     root = os.path.join(mod, "CharacterCreator", "Clothes")
     tex = os.path.join(mod, "Textures", "CharacterCreator", "Clothes")
@@ -353,12 +388,17 @@ def main(kits, mod, clothes, bases, only, with_textures, items=CLOTHES):
     clear = {}
     if with_textures:
         with ThreadPoolExecutor(4) as pool:
-            clear = dict(zip((i["id"] for i in some), pool.map(lambda i: paint(i, clothes, tex, *some[i][1:]), some)))
+            sets = {painted_as(i): i for i in some}
+            for i in some:                                  # what any piece shows of the picture counts for all that share it
+                if sets[painted_as(i)] is not i:
+                    first = some[sets[painted_as(i)]]
+                    some[sets[painted_as(i)]] = (first[0], np.concatenate([first[1], some[i][1] + [0, len(first[2])]]), np.concatenate([first[2], some[i][2]]))
+            clear = dict(zip(sets, pool.map(lambda i: paint(i, clothes, tex, *some[i][1:]), sets.values())))
     lines = ['<?xml version="1.0" encoding="utf-8"?>', "<Clothes>"]
     lines += ["\t<Kit Name=%s Order=%s />" % (quoteattr(k), quoteattr(o)) for k, o in orders.items()]
     for i in some:
-        see = clear.get(i["id"], os.path.exists(os.path.join(tex, i["id"] + "_alphamask.dds")))
-        lines.append("\t<Piece Id=%s Label=%s Slots=%s Layer=\"%d\"%s>" % (*(quoteattr(i[k]) for k in ("id", "label", "slots")), i["layer"], ' Clear="1"' if see else ""))
+        see = clear.get(painted_as(i), os.path.exists(os.path.join(tex, painted_as(i) + "_alphamask.dds")))
+        lines.append("\t<Piece Id=%s Label=%s Slots=%s Layer=\"%d\" Textures=%s%s>" % (*(quoteattr(i[k]) for k in ("id", "label", "slots")), i["layer"], quoteattr(painted_as(i)), ' Clear="1"' if see else ""))
         for k in i["kits"]:
             if (i["id"], k) in got:
                 sole = got[i["id"], k][0]
@@ -385,7 +425,8 @@ if __name__ == "__main__":
         chosen = set(args[k + 1].split(","))
         del args[k:k + 2]
     full = "--no-textures" not in args
-    args = [a for a in args if a != "--no-textures"]
+    by = "--extras" in args
+    args = [a for a in args if a not in ("--no-textures", "--extras")]
     if len(args) < 4:
         raise SystemExit(__doc__)
-    main(args[0], args[1], args[2], args[3:], chosen, full)
+    main(args[0], args[1], args[2], args[3:], chosen, full, by)
