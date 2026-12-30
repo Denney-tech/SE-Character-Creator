@@ -8,7 +8,7 @@ seen from the middle of its body part, and a surface in between is that far insi
 its suit, is measured alike: it sinks into cushions too, so what counts is how much deeper ours goes. "rests" is how much higher the lowest place of its
 trunk is than the game's: ours should rest on the same seat. Prints the worst blocks per
 body and writes all to OUT_FOLDER\clearance.csv. --seats keeps the blocks whose name has TEXT, --reuse takes the last run's
-block models, --plugin another build of the plugin than this repo's net48 one.
+block models if they cover the blocks asked for, --plugin another build of the plugin than this repo's net48 one.
 """
 import csv
 import json
@@ -46,8 +46,8 @@ def offline():
     raise SystemExit("error: no Release build of SE Offline in " + OFFLINE)
 
 
-def stage(mod, bodies, work):
-    """A mod with one character per body, each with a model baked for it."""
+def stage(mod, bodies, work, plugin=PLUGIN):
+    """A mod with one character per body, each with a model baked for it by this build of the plugin."""
     os.makedirs(os.path.join(work, "Data"))
     with open(os.path.join(mod, "Data", "Characters.sbc"), encoding="utf-8") as fh:
         text = fh.read()
@@ -56,7 +56,7 @@ def stage(mod, bodies, work):
     def one(i):
         kit, _, values, sole = bodies[i]
         out = os.path.join(work, "b%d" % i, "body.mwm")
-        run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "bake.ps1"), "-ModRoot", mod, "-Kit", kit, "-Out", out]
+        run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "bake.ps1"), "-ModRoot", mod, "-Kit", kit, "-Out", out, "-Plugin", os.path.abspath(plugin)]
             + (["-Preset", values[1:]] if values.startswith("@") else ["-Values", values] if values else []) + (["-Sole", sole] if sole else []))
         block = next(b for b in blocks if "<SubtypeId>CC_%s</SubtypeId>" % kit in b)
         return re.sub(r"<Model>[^<]+", lambda m: "<Model>b%d\\body.mwm" % i, block.replace("CC_" + kit, "CC_Fit_%d" % i))
@@ -188,16 +188,24 @@ def main(mod, out, text, worst, plugin, reuse, bodies):
     work = os.path.join(out, "mod")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
-    stage(mod, bodies, work)
+    stage(mod, bodies, work, plugin)
     who = ["CC_Fit_%d" % i for i in range(len(bodies))]
     games = sorted({GAME[b[0]] for b in bodies})
     seats_file, models = os.path.join(out, "seats.json"), os.path.join(out, "models")
     run([exe, "dump-seats", seats_file, "--mod", work] + [x for w in who + games for x in ("--character", w)])
     with open(seats_file, encoding="utf-8") as fh:
         seats = {k: s for k, s in json.load(fh).items() if text.lower() in k.lower()}
-    if not reuse or not os.path.exists(os.path.join(models, "models.json")):
+    asked = os.path.join(models, "asked.json")              # the blocks the models were read for: some have none
+    if reuse and os.path.exists(asked):
+        with open(asked, encoding="utf-8") as fh:
+            reuse = set(seats) <= set(json.load(fh))
+    else:
+        reuse = False
+    if not reuse:
         shutil.rmtree(models, ignore_errors=True)
         run([exe, "dump-models", models] + list(seats))
+        with open(asked, "w", encoding="utf-8") as fh:
+            json.dump(sorted(seats), fh)
 
     def pose(w):
         clips = sorted({s["clip"][w] for s in seats.values() if s["clip"].get(w)})
