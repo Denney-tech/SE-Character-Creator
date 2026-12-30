@@ -195,6 +195,8 @@ def main(mod, out, text, worst, plugin, reuse, bodies):
     run([exe, "dump-seats", seats_file, "--mod", work] + [x for w in who + games for x in ("--character", w)])
     with open(seats_file, encoding="utf-8") as fh:
         seats = {k: s for k, s in json.load(fh).items() if text.lower() in k.lower()}
+    if not seats:
+        raise SystemExit("error: no block's name has %r in it" % text)
     asked = os.path.join(models, "asked.json")              # the blocks the models were read for: some have none
     if reuse and os.path.exists(asked):
         with open(asked, encoding="utf-8") as fh:
@@ -231,6 +233,9 @@ def main(mod, out, text, worst, plugin, reuse, bodies):
                 rests.append((low - base[key][-1], key))
                 table.writerow([label, key] + ["%.1f" % (100 * d) for d in depth] + ["%.1f" % (100 * m) for m in more] + ["%.1f" % (100 * rests[-1][0])])
                 order.append((max(more), key, depth, more))
+            if not order:
+                print("%s: none of the %d blocks could be measured" % (label, len(seats)))
+                continue
             order.sort(reverse=True)
             rests.sort()
             print("%s: %.2f m tall (the game's %.2f); over 3 cm deeper than the game's in %d of %d blocks" % (
