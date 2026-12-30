@@ -363,17 +363,21 @@ namespace CharacterCreator
 			return Matrix.CreateTranslation(-a) * Matrix.CreateScale(k1) * Matrix.CreateFromQuaternion(turn) * Matrix.CreateTranslation(b);
 		}
 
-		/// <summary>Takes a bone to where to puts its place on the suit.</summary>
+		/// <summary>Takes a bone to where to puts its place on the suit, and turns it along. Only for bones that carry no skin.</summary>
 		void Move(MyModelBone[] bones, string name, Matrix to)
 		{
 			int i = Array.FindIndex(bones, b => b.Name == name);
 			int own = Array.IndexOf(m_bones, name);
 			if (i < 0 || own < 0 || bones[i].Parent < 0)
 				return;
-			Matrix parent = Rest(bones)[bones[i].Parent];
-			Matrix m = bones[i].Transform;
-			m.Translation = Vector3.Transform(Vector3.Transform(m_rest[own].Translation, to), Matrix.Invert(parent));
-			bones[i].Transform = m;
+			Matrix[] rest = Rest(bones);
+			Matrix turn = Matrix.Normalize(to);     // the piece may be larger or smaller, the bone stays rigid
+			turn.Translation = Vector3.Zero;
+			Matrix place = rest[i];
+			place.Translation = Vector3.Zero;
+			place *= turn;
+			place.Translation = Vector3.Transform(m_rest[own].Translation, to);
+			bones[i].Transform = place * Matrix.Invert(rest[bones[i].Parent]);
 		}
 
 		/// <summary>The helmet goes over this head as over the game's: level with its top, midway between its front and back.</summary>
