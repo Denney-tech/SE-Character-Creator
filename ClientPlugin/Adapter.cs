@@ -33,7 +33,8 @@ namespace CharacterCreator
 		const double MaxShoulder = 25 * Math.PI / 180; // ... and a shoulder blade comes forward
 		const double SuitBack = 0.166;   // m: how far the game's suit reaches behind the pelvis' pivot; its seats and beds are made for it
 		const double SuitRibBack = 0.11; // m: ... behind the ribcage's
-		const double SuitDown = 0.178;   // m: ... and below the pelvis' when it sits
+		const double SuitDown = 0.178;   // m: ... and below the pelvis' when it sits, under the thighs
+		const double SuitBottom = 0.183; // m: ... and under the bottom
 		const double ReachShare = 0.98;  // of an arm's straight length, the most IK asks of it
 
 		static readonly double[] NeckShare = { 0.3, 0.6, 0.9, 1.0 };   // cumulative share of the gaze turn: Neck, Neck2, Neck3, Head
@@ -247,7 +248,10 @@ namespace CharacterCreator
 				raised += 1 + V3.Dot((m_atRef[leg.Calf] - m_atRef[leg.Thigh]).Normalized, up);
 			double sits = Math.Min(1, Math.Max(0, ((raised / r.Legs.Length) - 0.2) / 0.5));
 			sits *= sits * (3 - (2 * sits));
-			double high = (r.Delta[r.Pelvis].Y * (1 - sits)) - ((SuitDown - r.SeatDown) * sits);
+			double under = r.SeatDown - SuitDown;       // thighs or bottom, whichever touches first
+			if (r.SeatBottom - SuitBottom > under)
+				under = r.SeatBottom - SuitBottom;
+			double high = (r.Delta[r.Pelvis].Y * (1 - sits)) + (under * sits);
 			r.Fk(m_local, m_t, m_world, m_at);
 			V3 spineRef = m_atRef[r.Ribcage] - m_atRef[r.Pelvis];
 			V3 spine = m_at[r.Ribcage] - m_at[r.Pelvis];

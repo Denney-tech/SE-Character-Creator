@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using VRage;
 using VRage.Game.Models;
 using VRageMath;
+using VRageRender.Models;
 
 namespace CharacterCreator
 {
@@ -126,6 +127,7 @@ namespace CharacterCreator
 			rig.RibBack = Percentile(upper, 0.98);
 			rig.SeatBack = Percentile(back, 0.98);
 			rig.SeatDown = down;
+			rig.SeatBottom = byBone[rig.Pelvis].Count == 0 ? double.NaN : Percentile(byBone[rig.Pelvis].ConvertAll(v => pelvis.Y - v.Y), 0.95);
 		}
 
 		static double Percentile(List<double> values, double share)
@@ -183,7 +185,7 @@ namespace CharacterCreator
 			return rho[(int)(0.6 * (rho.Count - 1))] * scale;
 		}
 
-		/// <summary>Each bone's vertices (bind pose), a vertex going to the bone with its largest weight.</summary>
+		/// <summary>Each bone's vertices (bind pose), a vertex going to the bone with its largest weight. What hangs on a suit doesn't count.</summary>
 		static List<V3>[] VerticesByBone(Rig rig, MyModel model)
 		{
 			int triangles = model.GetTrianglesCount();
@@ -195,8 +197,11 @@ namespace CharacterCreator
 				byBone[i] = new List<V3>();
 			var seen = new HashSet<int>();
 			bool any = false;
+			var apart = new List<MyMesh>(model.GetMeshList() ?? new List<MyMesh>()).FindAll(m => m.Material != null && Suit.IsGear(m.Material.Name));
 			for (int t = 0; t < triangles; t++)
 			{
+				if (apart.Exists(m => t >= m.TriStart && t < m.TriStart + m.TriCount))
+					continue;
 				MyTriangle_BoneIndicesWeigths? blend = model.GetBoneIndicesWeights(t);
 				if (!blend.HasValue)
 					return null;
