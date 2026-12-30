@@ -24,11 +24,17 @@ namespace CharacterCreator
 		/// <summary>Bumped whenever a bake's output changes for the same inputs, so older cached models are not reused.</summary>
 		public const int BakeVersion = 10;
 
+		const float CoverReach = 0.05f;     // m: what lies deeper under a piece of clothing is not hidden by it
+		const float CoverMargin = 0.04f;    // m from its edges
+		const float BaseReach = 0.03f;      // m: the same for underwear, which clothes may lie into, as it is as good as skin
+		const float BaseMargin = 0.01f;
+		const float BaseCovered = 0.8f;     // underwear that is covered this far goes whole: only its straps and hems would show
+
 		/// <summary>
 		/// A file name for this kit and these values; the same inputs always give the same name. The mod's folder
 		/// counts, because the baked model holds full paths to its textures.
 		/// </summary>
-		public static string CacheName(Kit kit, IDictionary<string, float> values, Footing footing = default, string suit = null)
+		public static string CacheName(Kit kit, IDictionary<string, float> values, Footing footing = default, string suit = null, IList<Clothes.Worn> worn = null)
 		{
 			var text = new StringBuilder();
 			text.Append(BakeVersion).Append('|').Append(kit.Stamp).Append('|').Append(kit.ModRoot.ToLowerInvariant());
@@ -43,15 +49,21 @@ namespace CharacterCreator
 				text.Append("|sole=").Append(footing.Heel.ToString("R", CultureInfo.InvariantCulture)).Append('/').Append(footing.Ball.ToString("R", CultureInfo.InvariantCulture));
 			if (suit != null)
 				text.Append("|suit=").Append(suit.ToLowerInvariant()).Append('|').Append(new FileInfo(suit).Length).Append('|').Append(File.GetLastWriteTimeUtc(suit).Ticks);
+			if (suit == null)
+			{
+				foreach (Clothes.Worn w in worn ?? Array.Empty<Clothes.Worn>())
+					text.Append("|wear=").Append(w.Stamp);
+			}
 			return kit.Name + "_" + Kit.Hash(text.ToString()) + ".mwm";
 		}
 
 		/// <summary>
 		/// Bakes and writes the model to path (through a temporary file, so a reader never sees half of it). textures are
-		/// the painted ones its materials get. footing is what the body stands on, suit the model file of the game's suit it wears (null: none), which has soles of its own. A portable model names its textures relative to the mod, for a model that
+		/// the painted ones its materials get. footing is what the body stands on, suit the model file of the game's suit it wears (null: none), which has soles of its own, worn the clothes, innermost first (see Clothes.On), whose soles
+		/// come before footing; under the suit they stay out. A portable model names its textures relative to the mod, for a model that
 		/// ships in it; any other one by full path.
 		/// </summary>
-		public static void Bake(Kit kit, IDictionary<string, float> values, string path, IEnumerable<Paint.Texture> textures, bool portable = false, Footing footing = default, string suit = null)
+		public static void Bake(Kit kit, IDictionary<string, float> values, string path, IEnumerable<Paint.Texture> textures, bool portable = false, Footing footing = default, string suit = null, IList<Clothes.Worn> worn = null)
 		{
 			var importer = new MyModelImporter();
 			importer.ImportData(kit.TemplatePath);
@@ -74,6 +86,18 @@ namespace CharacterCreator
 				mesh = HairMesh.Load(hair.Mesh);
 				mesh.Add(tags, parts, hair.Material, plain, points, ref source, ref vertices);
 				points += mesh.Points;
+			}
+
+			int body = points;              // clothes come after all that is the body's
+			var clothes = new List<Dressed>();
+			foreach (Clothes.Worn w in suit == null && worn != null ? worn : Array.Empty<Clothes.Worn>())
+			{
+				var one = new Dressed { Worn = w, Cloth = Cloth.Load(w.Shape.File), First = points };
+				one.Cloth.Join(tags, parts, w.Piece.Look(), points, ref source, ref vertices);
+				points += one.Cloth.Points;
+				clothes.Add(one);
+				if (!w.Shape.Sole.IsBarefoot)
+					footing = w.Shape.Sole;
 			}
 
 			// Weighted sum of every control's end, per source vertex, bone and dummy.
@@ -136,12 +160,15 @@ namespace CharacterCreator
 			foreach (MyMeshPartInfo part in parts)
 				indices.AddRange(part.m_indices);
 			Garments.PushOut(shapes.Garments, indices, source, basePos, newPos);
+			HashSet<int> hidden = clothes.Count > 0 ? PutOn(clothes, kit, kit.Cage.Moves(shapes, delta, weight, high), parts, source, basePos, newPos) : null;
 			Matrix[] bareRest = suit == null ? null : Suit.Rest(tags);
 			MoveBones((MyModelBone[])tags["Bones"], shapes.Bones, bones);
 			MoveDummies((Dictionary<string, MyModelDummy>)tags["Dummies"], shapes.Dummies, dummies);
 			if (suit != null)
 				footing = Suit.Sole;
-			footing.Apply(tags, source, newPos);
+			footing.Apply(tags, source, newPos, body);
+			if (hidden != null)
+				source = Strip(hidden, tags, parts, indices, source, ref vertices);     // only now: the footing measures the foot in the shoe
 			if (suit != null)
 			{
 				Suit.Load(suit).Add(kit.Folder + "|" + kit.Stamp, tags, parts, ref source, ref vertices, ref basePos, ref newPos, bareRest);
@@ -194,6 +221,8 @@ namespace CharacterCreator
 			Look.Choice brows = kit.Look.Chosen(Look.Brows, values);
 			if (kit.Look.PlantedBrows(brows))
 				kit.Look.Undercoat.Grow(tags, parts, source, newPos, outward, BeardCards.Brows + brows.Id, 1, BeardCards.BrowMaterial, plain);
+			foreach (MyMeshPartInfo part in parts.FindAll(p => p.GetMaterialName().StartsWith(Cloth.MaterialPrefix, StringComparison.Ordinal)))
+				BothSides(part.m_indices);
 			Measure(tags, parts);
 			Dress(parts, textures);
 			RootTextures(parts, kit.ModRoot, portable);
@@ -204,6 +233,88 @@ namespace CharacterCreator
 			if (File.Exists(path))
 				File.Delete(path);
 			File.Move(tmp, path);
+		}
+
+		/// <summary>
+		/// Fits the clothes one over the other. Returns the source vertices they hide: skin, underwear and clothes beneath.
+		/// </summary>
+		static HashSet<int> PutOn(List<Dressed> clothes, Kit kit, Vector3[] moves, List<MyMeshPartInfo> parts, int[] source, Vector3[] bare, Vector3[] at)
+		{
+			var skin = new List<int>();
+			var underwear = new List<int>();
+			var under = new List<int>();
+			foreach (MyMeshPartInfo part in parts)
+			{
+				string name = part.GetMaterialName();
+				if (name == BeardCards.SkinMaterial || name.StartsWith("CC_Body_", StringComparison.Ordinal))
+					skin.AddRange(part.m_indices.ConvertAll(i => source[i]));
+				else if (name.StartsWith("CC_Base_", StringComparison.Ordinal))
+					underwear.AddRange(part.m_indices.ConvertAll(i => source[i]));
+			}
+			var hidden = new HashSet<int>();
+			var beneath = new HashSet<int>();       // underwear with a piece over it, edges and all
+			foreach (Dressed c in clothes)
+			{
+				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, under);
+				List<int> faces = c.Cloth.Faces(c.First);
+				if (!c.Worn.Piece.Clear)
+				{
+					hidden.UnionWith(Garments.Covered(skin, faces, at, CoverReach, CoverMargin));
+					hidden.UnionWith(Garments.Against(underwear, faces, at, BaseReach, BaseMargin));
+					beneath.UnionWith(Garments.Against(underwear, faces, at, BaseReach, 0));
+					if (under.Count > 0)
+						hidden.UnionWith(Garments.Covered(under, faces, at, CoverReach, CoverMargin));
+				}
+				under.AddRange(Garments.Outside(faces, skin, at, CoverReach));
+			}
+			foreach (MyMeshPartInfo part in parts)
+			{
+				if (!part.GetMaterialName().StartsWith("CC_Base_", StringComparison.Ordinal))
+					continue;
+				var own = new HashSet<int>(part.m_indices.ConvertAll(i => source[i]));
+				int count = 0;
+				foreach (int s in own)
+					count += beneath.Contains(s) ? 1 : 0;
+				if (count > BaseCovered * own.Count)
+					hidden.UnionWith(own);
+			}
+			return hidden;
+		}
+
+		/// <summary>
+		/// Takes the hidden source vertices' faces out of the model. indices become all remaining parts' faces. Returns each remaining
+		/// vertex's source vertex.
+		/// </summary>
+		static int[] Strip(HashSet<int> hidden, Dictionary<string, object> tags, List<MyMeshPartInfo> parts, List<int> indices, int[] source, ref HalfVector4[] vertices)
+		{
+			foreach (MyMeshPartInfo part in parts)
+			{
+				List<int> all = part.m_indices;
+				var kept = new List<int>(all.Count);
+				for (int i = 0; i + 2 < all.Count; i += 3)
+				{
+					if (!hidden.Contains(source[all[i]]) || !hidden.Contains(source[all[i + 1]]) || !hidden.Contains(source[all[i + 2]]))
+						kept.AddRange(new[] { all[i], all[i + 1], all[i + 2] });
+				}
+				part.m_indices = kept;
+			}
+			source = Select(tags, parts, new HashSet<string>(parts.FindAll(p => p.m_indices.Count == 0).ConvertAll(p => p.GetMaterialName())), source, ref vertices, always: true);
+			indices.Clear();
+			foreach (MyMeshPartInfo part in parts)
+				indices.AddRange(part.m_indices);
+			return source;
+		}
+
+		/// <summary>Cloth is seen from inside too, at a hem or a sleeve.</summary>
+		static void BothSides(List<int> faces)
+		{
+			int count = faces.Count;
+			for (int i = 0; i + 2 < count; i += 3)
+			{
+				faces.Add(faces[i]);
+				faces.Add(faces[i + 2]);
+				faces.Add(faces[i + 1]);
+			}
 		}
 
 		/// <summary>Works out the model's bounds, counts and triangle tree, once everything is in it.</summary>
@@ -252,11 +363,11 @@ namespace CharacterCreator
 
 		/// <summary>
 		/// Takes the parts with a hidden material out of the model, and the vertices only they used. Returns each
-		/// remaining vertex's source vertex.
+		/// remaining vertex's source vertex. always: also when no part goes, for parts that lost faces.
 		/// </summary>
-		static int[] Select(Dictionary<string, object> tags, List<MyMeshPartInfo> parts, HashSet<string> hidden, int[] source, ref HalfVector4[] vertices)
+		static int[] Select(Dictionary<string, object> tags, List<MyMeshPartInfo> parts, HashSet<string> hidden, int[] source, ref HalfVector4[] vertices, bool always = false)
 		{
-			if (parts.RemoveAll(p => hidden.Contains(p.GetMaterialName())) == 0)
+			if (parts.RemoveAll(p => hidden.Contains(p.GetMaterialName())) == 0 && !always)
 				return source;
 			if (tags.TryGetValue("Sections", out object s) && s is List<MyMeshSectionInfo> sections)
 			{
@@ -456,6 +567,14 @@ namespace CharacterCreator
 						textures[key] = full;
 				}
 			}
+		}
+
+		/// <summary>A piece of clothing in the model: its points are source vertices from First on.</summary>
+		struct Dressed
+		{
+			public Clothes.Worn Worn;
+			public Cloth Cloth;
+			public int First;
 		}
 
 		/// <summary>The model's triangles, for the ray-test tree (one primitive per triangle, in the model's order).</summary>

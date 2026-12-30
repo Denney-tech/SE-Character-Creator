@@ -130,11 +130,12 @@ LICENCES = {"CC0": r"cc-?0\b", "CC BY": r"cc[-_ ]by\b(?![-_ ]*(sa|nc|nd))"}
 
 
 def fitted(clothes, name, body, licence="CC0"):
-    """A community mesh on the base body, as its .mhclo binds it: places (game space), triangles of (vertex, uv) and uvs."""
+    """A community mesh on the base body, as its .mhclo binds it: places (game space), triangles of (vertex, uv) and uvs. No licence:
+    the item's own file says nothing of one, only its page does."""
     d = os.path.join(clothes, name)
     text = open(os.path.join(d, name + ".mhclo"), encoding="utf-8", errors="replace").read().splitlines()
-    stated = [line for line in text if line.lstrip("# ").lower().startswith("license")]
-    if not stated or not all(re.search(LICENCES[licence], line, re.I) for line in stated):
+    stated = [line for line in text if re.match(r"license|this asset was explicitly released as ", line.lstrip("# "), re.I)]
+    if stated if licence is None else not stated or not all(re.search(LICENCES[licence], line, re.I) for line in stated):
         raise SystemExit("error: %s doesn't say it is %s" % (name, licence))
     scale, rows, obj, reading = {}, [], None, False
     for line in text:

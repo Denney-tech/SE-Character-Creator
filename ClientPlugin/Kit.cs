@@ -17,13 +17,16 @@ namespace CharacterCreator
 
 		static readonly Dictionary<string, Kit> s_kits = new Dictionary<string, Kit>(StringComparer.OrdinalIgnoreCase);
 
-		Kit(string name, string folder, string modRoot, Shapes shapes, Look look, string stamp)
+		readonly WeakReference<Cage> m_cage = new WeakReference<Cage>(null);
+
+		Kit(string name, string folder, string modRoot, Shapes shapes, Look look, string order, string stamp)
 		{
 			Name = name;
 			Folder = folder;
 			ModRoot = modRoot;
 			Shapes = shapes;
 			Look = look;
+			Order = order;
 			Stamp = stamp;
 		}
 
@@ -38,8 +41,25 @@ namespace CharacterCreator
 
 		public Look Look { get; }
 
+		/// <summary>Stands for the order of its vertices, which add-ons and clothes are made for.</summary>
+		public string Order { get; }
+
 		/// <summary>Changes whenever either file does, so a cached bake from older files is never reused.</summary>
 		public string Stamp { get; }
+
+		/// <summary>What its clothes are tied to, read when first asked for; dropped again when memory runs short.</summary>
+		public Cage Cage
+		{
+			get
+			{
+				lock (m_cage)
+				{
+					if (!m_cage.TryGetTarget(out Cage cage))
+						m_cage.SetTarget(cage = Cage.Load(Path.Combine(Folder, Cage.FileName)));
+					return cage;
+				}
+			}
+		}
 
 		public string TemplatePath => Path.Combine(Folder, TemplateFile);
 
@@ -60,10 +80,11 @@ namespace CharacterCreator
 					throw new FileNotFoundException("no body kit in " + key + " (needs " + TemplateFile + " and " + ShapesFile + ")");
 				Look look = Look.Load(key);
 				Shapes shape = Shapes.Load(shapes);
+				string order = Hash(string.Join(" ", shape.Source));
 				if (addOns != null)
-					AddOns.Join(look, Path.GetFileName(key), Hash(string.Join(" ", shape.Source)), addOns);
+					AddOns.Join(look, Path.GetFileName(key), order, addOns);
 				var files = new List<string>(look.Files) { template, shapes };
-				kit = new Kit(Path.GetFileName(key), key, Path.GetFullPath(modRoot), shape, look, StampOf(files));
+				kit = new Kit(Path.GetFileName(key), key, Path.GetFullPath(modRoot), shape, look, order, StampOf(files));
 				s_kits.Add(key, kit);
 				return kit;
 			}

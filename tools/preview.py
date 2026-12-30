@@ -1,10 +1,10 @@
 r"""Pictures of a kit at given values: bakes each variant with the plugin's own Baker and shoots it with SE Character
 Viewer, as one sheet (a row of views per variant).
 
-usage: VIEWER_PYTHON -I tools/preview.py MOD OUT.png [--views front,face,...] [--columns N] [--clip NAME] [--time S] [--character CC_Male] [--extras MOD] LABEL:VALUES[:HEEL/BALL|:suit] ...
+usage: VIEWER_PYTHON -I tools/preview.py MOD OUT.png [--views front,face,...] [--columns N] [--clip NAME] [--time S] [--character CC_Male] [--extras MOD] LABEL:VALUES[:HEEL/BALL|:suit|:ID+ID] ...
 
 VALUES is what tools/bake.ps1 takes, on top of the mod's character: "muscle=0.7,hair=3", or @PRESET, or both
-("@Slim,hair=3"). HEEL/BALL stands the body on a sole that high, in cm ("9/2"); suit puts the game's space suit on it. Runs three shots at a time. Needs the viewer's Python (Pillow).
+("@Slim,hair=3"). HEEL/BALL stands the body on a sole that high, in cm ("9/2"); suit puts the game's space suit on it, IDs clothes. Runs three shots at a time. Needs the viewer's Python (Pillow).
 """
 import os
 import re
@@ -27,6 +27,7 @@ VIEWS = {"front": (["--yaw", "15"], (360, 560)), "side": (["--yaw", "90"], (360,
          "profile": (["--yaw", "80", "--pitch", "0", "--zoom", "5.5", "--focus", "0.925"], (480, 560)),
          "rear": (["--yaw", "180", "--pitch", "5", "--zoom", "2.6", "--focus", "0.8"], (480, 560)),
          "beside": (["--yaw", "115", "--pitch", "5", "--zoom", "2.6", "--focus", "0.8"], (480, 560)),
+         "chest": (["--yaw", "20", "--pitch", "5", "--zoom", "2.6", "--focus", "0.72"], (480, 560)),
          "above": (["--yaw", "20", "--pitch", "50", "--zoom", "5", "--focus", "0.94"], (480, 560)),
          "hairline": (["--yaw", "50", "--pitch", "10", "--zoom", "9", "--focus", "0.95"], (560, 560)),
          "brow": (["--yaw", "20", "--pitch", "0", "--zoom", "9", "--focus", "0.915"], (560, 420)),
@@ -65,7 +66,8 @@ def main(mod, out, views, columns, variants, clip, time, character, extras):
                "-Kit", kit, "-Character", character, "-Out", os.path.join(work, "v%d" % i, "body.mwm")]
         cmd += (["-Preset", preset[0]] if preset else []) + (["-Values", rest] if rest else [])
         cmd += ["-Extras", extras] if extras else []
-        cmd += ["-Suit"] if variants[i][2] == "suit" else ["-Sole", variants[i][2]] if variants[i][2] else []
+        on = variants[i][2]
+        cmd += ["-Suit"] if on == "suit" else ["-Sole", on] if "/" in on else ["-Wear", on.replace("+", ",")] if on else []
         print(variants[i][0], run(cmd).split(" in ")[-1], flush=True)
 
     with ThreadPoolExecutor(3) as pool:

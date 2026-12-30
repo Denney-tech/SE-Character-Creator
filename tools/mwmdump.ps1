@@ -8,6 +8,7 @@
 #   int32 B, then per bone: string name, int32 parent, 16 x float32 (row-major local bind matrix)
 #   int32 D, then per dummy: string name, 16 x float32 (row-major matrix)
 #   V x (float32 x, y, z)                                     vertex normals, unpacked by the game
+#   V x (4 x int32 bone, 4 x float32 weight)                  what each vertex moves with
 # Strings are .NET BinaryWriter strings (7-bit length prefix, UTF-8).
 param(
     [Parameter(Mandatory = $true)][string]$Model,
@@ -53,5 +54,11 @@ try {
     $w.Write([int]$dummies.Count)
     foreach ($kv in $dummies.GetEnumerator()) { $w.Write([string]$kv.Key); Write-Matrix $w $kv.Value.Matrix }
     foreach ($x in $t["Normals"]) { $q = $unpack.Invoke($x.PackedValue); $w.Write($q.X); $w.Write($q.Y); $w.Write($q.Z) }
+    $skeleton = if ($t.ContainsKey("Animations") -and $null -ne $t["Animations"]) { $t["Animations"].Skeleton } else { $null }
+    $of = $t["BlendIndices"]; $much = $t["BlendWeights"]
+    for ($i = 0; $i -lt $v.Length; $i++) {
+        foreach ($b in $of[$i].X, $of[$i].Y, $of[$i].Z, $of[$i].W) { $w.Write([int]$(if ($skeleton -and $skeleton.Count) { $skeleton[$b] } else { $b })) }
+        foreach ($b in $much[$i].X, $much[$i].Y, $much[$i].Z, $much[$i].W) { $w.Write([single]$b) }
+    }
 }
 finally { $w.Close() }

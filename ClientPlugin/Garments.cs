@@ -18,6 +18,7 @@ namespace CharacterCreator
 		const float Reach = 0.04f;          // m: skin further away than this has nothing to do with a garment vertex
 		const float FaceReach = 0.015f;     // m: the same for a skin vertex and a garment face
 		const float FaceGap = 0.0005f;      // m: how far a face is lifted off a skin vertex
+		const float Touching = 0.004f;      // m: skin that comes through a piece by no more than this is still beneath it
 		const float Least = 1e-5f;          // m: smaller pushes don't count
 		const int Rounds = 4;
 		const int Spread = 6;
@@ -31,11 +32,13 @@ namespace CharacterCreator
 
 		/// <summary>
 		/// Moves the points of cloth (faces, in the numbers of pos) out until each has its room to the skin; skin further away than reach
-		/// doesn't count. The neighbours share each push, so no spikes appear.
+		/// doesn't count. The neighbours share each push, so no spikes appear. ends: the skin is another piece of cloth, and what is
+		/// beside its edge, not over it, stays where it is. twins: for each point those of the cloth's other layers there, which are
+		/// pushed as far as it is.
 		/// </summary>
-		public static void KeepOff(List<int> cloth, IList<int> skin, Vector3[] pos, Func<int, float> room, float reach)
+		public static void KeepOff(List<int> cloth, IList<int> skin, Vector3[] pos, Func<int, float> room, float reach, bool ends = false, Func<int, int[]> twins = null)
 		{
-			new Fitting(cloth, skin).Push(pos, room, reach);
+			new Fitting(cloth, skin) { Ends = ends, Twins = twins }.Push(pos, room, reach);
 		}
 
 		/// <summary>Tells how far outside the skin each point of cloth lies, where the skin is within reach.</summary>
@@ -44,6 +47,71 @@ namespace CharacterCreator
 			new Fitting(cloth, skin).Heights(pos, reach, tell);
 		}
 
+		/// <summary>The faces with a corner within reach of a surface.</summary>
+		public static List<int> Near(IList<int> faces, IList<int> to, Vector3[] at, float reach)
+		{
+			var all = new Surface(faces);
+			var other = new Surface(to);
+			all.Take(at);
+			other.Take(at);
+			var near = new bool[all.Points.Length];
+			Parallel.For(0, near.Length, i => near[i] = other.Nearest(all.Points[i], reach, out _));
+			var some = new List<int>();
+			for (int i = 0; i + 2 < faces.Count; i += 3)
+			{
+				if (near[all.Faces[i]] || near[all.Faces[i + 1]] || near[all.Faces[i + 2]])
+					some.AddRange(new[] { faces[i], faces[i + 1], faces[i + 2] });
+			}
+			return some;
+		}
+
+		/// <summary>A piece of cloth without the faces of its inner side, which look at the skin.</summary>
+		public static List<int> Outside(IList<int> cloth, IList<int> skin, Vector3[] at, float reach)
+		{
+			var below = new Surface(skin);
+			below.Take(at);
+			var outside = new List<int>();
+			for (int i = 0; i + 2 < cloth.Count; i += 3)
+			{
+				Vector3 a = at[cloth[i]], b = at[cloth[i + 1]], c = at[cloth[i + 2]];
+				if (!below.Nearest((a + b + c) / 3, reach, out Hit hit) || Vector3.Dot(Vector3.Cross(c - a, b - a), hit.Normal) > 0)
+					outside.AddRange(new[] { cloth[i], cloth[i + 1], cloth[i + 2] });
+			}
+			return outside;
+		}
+
+		/// <summary>The points of thin (underwear) that lie against over, at most reach from it on either side, and further than margin from its edges.</summary>
+		public static HashSet<int> Against(IList<int> thin, IList<int> over, Vector3[] at, float reach, float margin) => Under(thin, over, at, reach, margin, (hit, normal) => true);
+
+		/// <summary>
+		/// The points of under that over hides: just beneath it, facing the same way, and further than margin from any edge of it, so
+		/// nothing shows that can be seen in at a neck, a sleeve or a hem.
+		/// </summary>
+		public static HashSet<int> Covered(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin) =>
+			Under(under, over, at, reach, margin, (hit, normal) => hit.Height <= Touching && Vector3.Dot(hit.Normal, normal) >= 0);
+
+		static HashSet<int> Under(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin, Func<Hit, Vector3, bool> hides)
+		{
+			var below = new Surface(under);
+			var above = new Surface(over);
+			below.Take(at);
+			above.Take(at);
+			float[] edge = above.EdgeDistances(margin);
+			var hidden = new bool[below.Points.Length];
+			Parallel.For(0, hidden.Length, i =>
+			{
+				if (!above.Nearest(below.Points[i], reach, out Hit hit) || !hides(hit, below.Normals[i]))
+					return;
+				hidden[i] = edge[above.Faces[hit.Face]] >= margin && edge[above.Faces[hit.Face + 1]] >= margin && edge[above.Faces[hit.Face + 2]] >= margin;
+			});
+			var points = new HashSet<int>();
+			for (int i = 0; i < hidden.Length; i++)
+			{
+				if (hidden[i])
+					points.Add(below.From(i));
+			}
+			return points;
+		}
 		/// <summary>The nearest point of a surface: its face, weights of the face's corners, outward normal, and how far
 		/// outside the surface the asked point lies (negative: inside).</summary>
 		struct Hit
@@ -52,13 +120,18 @@ namespace CharacterCreator
 			public Vector3 Weights;
 			public Vector3 Normal;
 			public float Height;
+			public bool Beside;         // the asked point is not over or under the nearest one, but past the surface's edge
 		}
 
 		sealed class Fitting
 		{
+			public bool Ends;
+			public Func<int, int[]> Twins;
+
 			readonly Surface m_cloth;
 			readonly Surface m_skin;
 			readonly List<int>[] m_near;
+			Dictionary<int, int> m_place;       // of each source vertex, for the twins
 
 			public Fitting(Shapes.Garment garment, List<int> indices, int[] source)
 			{
@@ -142,7 +215,7 @@ namespace CharacterCreator
 					Array.Clear(push, 0, count);
 					Parallel.For(0, count, i =>
 					{
-						if (m_skin.Nearest(m_cloth.Points[i], reach, out Hit hit) && gap[i] - hit.Height > Least)
+						if (m_skin.Nearest(m_cloth.Points[i], reach, out Hit hit) && gap[i] - hit.Height > Least && !(Ends && hit.Beside))
 						{
 							push[i] = (gap[i] - hit.Height) * hit.Normal;
 							Interlocked.Exchange(ref pushed, 1);
@@ -151,6 +224,7 @@ namespace CharacterCreator
 					bool any = LiftFaces(push) || pushed != 0;
 					if (!any)
 						break;
+					Together(push);
 					Share(push);
 					for (int i = 0; i < count; i++)
 						m_cloth.Points[i] += push[i];
@@ -195,6 +269,24 @@ namespace CharacterCreator
 					any = true;
 				}
 				return any;
+			}
+
+			void Together(Vector3[] push)
+			{
+				if (Twins == null)
+					return;
+				if (m_place == null)
+				{
+					m_place = new Dictionary<int, int>();
+					for (int i = 0; i < push.Length; i++)
+						m_place[m_cloth.From(i)] = i;
+				}
+				var own = (Vector3[])push.Clone();
+				for (int i = 0; i < push.Length; i++)
+				{
+					foreach (int t in Twins(m_cloth.From(i)))
+						Raise(push, i, own[m_place[t]]);
+				}
 			}
 
 			/// <summary>Spreads the pushes over the neighbours; no vertex gets less than it needs.</summary>
@@ -303,6 +395,50 @@ namespace CharacterCreator
 				}
 			}
 
+			/// <summary>How far each point is from an open edge, along the faces' sides; margin where it is further.</summary>
+			public float[] EdgeDistances(float margin)
+			{
+				var sides = new Dictionary<long, int>();
+				long Side(int i)
+				{
+					int a = Faces[i], b = Faces[i % 3 == 2 ? i - 2 : i + 1];
+					return ((long)Math.Min(a, b) << 32) | (uint)Math.Max(a, b);
+				}
+				for (int i = 0; i < Faces.Length; i++)
+				{
+					sides.TryGetValue(Side(i), out int n);
+					sides[Side(i)] = n + 1;
+				}
+				var far = new float[Points.Length];
+				for (int i = 0; i < far.Length; i++)
+					far[i] = margin;
+				foreach (KeyValuePair<long, int> s in sides)
+				{
+					if (s.Value == 1)
+						far[(int)(s.Key >> 32)] = far[(int)(s.Key & 0xFFFFFFFF)] = 0;
+				}
+				for (bool nearer = true; nearer;)
+				{
+					nearer = false;
+					foreach (long s in sides.Keys)
+					{
+						int a = (int)(s >> 32), b = (int)(s & 0xFFFFFFFF);
+						float d = (Points[a] - Points[b]).Length();
+						if (far[a] + d < far[b])
+						{
+							far[b] = far[a] + d;
+							nearer = true;
+						}
+						else if (far[b] + d < far[a])
+						{
+							far[a] = far[b] + d;
+							nearer = true;
+						}
+					}
+				}
+				return far;
+			}
+
 			/// <summary>The surface's nearest point to p, if it lies within reach.</summary>
 			public bool Nearest(Vector3 p, float reach, out Hit hit)
 			{
@@ -340,6 +476,7 @@ namespace CharacterCreator
 				hit.Normal = Unit((hit.Weights.X * Normals[Faces[hit.Face]]) + (hit.Weights.Y * Normals[Faces[hit.Face + 1]])
 					+ (hit.Weights.Z * Normals[Faces[hit.Face + 2]]));
 				hit.Height = Vector3.Dot(p - at, hit.Normal);
+				hit.Beside = best > 0.001f && Math.Abs(hit.Height) < 0.7f * best;
 				return true;
 			}
 
