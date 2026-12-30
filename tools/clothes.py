@@ -378,6 +378,8 @@ def paint(item, clothes, out, faces, uvs):
         mask = np.repeat(px[..., 3:], 4, 2)
         mask[..., 3] = 255
         convert(mask, name + "_alphamask.dds", False)
+    elif os.path.exists(name + "_alphamask.dds"):           # from when it was
+        os.remove(name + "_alphamask.dds")
     px[..., 3] = round(255 * item.get("metal", 0))
     convert(px, name + "_cm.dds", True)
     side = 64
