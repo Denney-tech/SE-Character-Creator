@@ -48,6 +48,9 @@ namespace CharacterCreator
 		/// <summary>How far on a ladder the hands go below where the game's character has them: one rung for a body too short, else 0.</summary>
 		public readonly double LadderDrop;
 
+		/// <summary>How high this body's hips stand, soles included, for each metre of the base skeleton's.</summary>
+		public readonly double HipScale;
+
 		/// <summary>The thighs' and calves' shapes, for the contact step; null when the model's mesh wasn't found.</summary>
 		public LimbProfile[] LegProfiles;
 
@@ -176,6 +179,9 @@ namespace CharacterCreator
 				Legs[s].BaseSole = SoleOf(BindRw[Legs[s].Foot], baseFoot, BaseWorld(baseBones, baseIndex, toe));
 				Arms[s].Reach = (BindPw[Arms[s].Forearm1] - BindPw[Arms[s].Upperarm]).Length + (BindPw[Arms[s].Palm] - BindPw[Arms[s].Forearm1]).Length;
 			}
+
+			HipScale = (BindPw[Legs[0].Thigh].Y + BindPw[Legs[1].Thigh].Y)
+				/ (BaseWorld(baseBones, baseIndex, "SE_RigLThigh").Y + BaseWorld(baseBones, baseIndex, "SE_RigRThigh").Y);
 
 			// how high the left hand reaches, standing, here and on the base skeleton
 			double baseReach = BaseWorld(baseBones, baseIndex, "SE_RigLUpperarm").Y

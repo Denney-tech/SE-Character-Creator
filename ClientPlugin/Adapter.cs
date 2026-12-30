@@ -26,9 +26,8 @@ namespace CharacterCreator
 		const double MaxContactSpeed = 0.6;    // m/s: ... at most, when a passing thigh moves them far at once
 		const double ContactSlack = 3;   // 1/s: how fast an offset shrinks until the leg holds it
 		const double AnchorRate = 8;     // 1/s: how fast seated and ladder poses take over
-		const double PlantRate = 20;          // 1/s: how fast the hips follow the lower foot
-		const double FloorHeight = 0.02;      // m: a foot this low stands
-		const double AirHeight = 0.08;        // m: no foot below this, and the body is in the air
+		const double KneeFront = 0.05;   // m: how far a straight leg's knee is taken to lie in front
+		const double SoftReach = 0.015;  // of a leg's length, the last bit it stretches ever more slowly
 		const double MaxHipShift = 0.20; // m: the most the hips move towards a ladder's rungs
 		const double MaxLean = 12 * Math.PI / 180;     // the most the chest leans towards a hand's target
 		const double MaxShoulder = 25 * Math.PI / 180; // ... and a shoulder blade comes forward
@@ -53,9 +52,10 @@ namespace CharacterCreator
 		readonly V3[] m_elbowClear = new V3[2];
 		readonly V3[] m_handOffset = new V3[2];     // ... and as shown, following them smoothly
 		readonly V3[] m_elbowOffset = new V3[2];
+		readonly double[] m_lowRef = new double[2]; // the height under each foot of the game's own pose
+		readonly double[] m_lift = new double[2];   // how much higher each foot goes than the clip has it on this skeleton
 		readonly HairMotion m_hair;     // null: no long hair
 		double m_anchor;
-		double m_plant;          // m the hips are raised on foot
 		bool m_onLadder;         // the anchored pose is the ladder's, until it has let go
 
 		public Adapter(Rig rig)
@@ -123,7 +123,7 @@ namespace CharacterCreator
 			}
 
 			if (s.LegIk && m_anchor < 1)
-				Plant(dt);
+				Plant();
 			M3 headLocal = m_local[r.Head];
 			if (s.Neck)
 				SplitNeck();
@@ -135,10 +135,10 @@ namespace CharacterCreator
 				Reach(ladder);
 			if (s.Neck)
 				KeepGaze(headLocal);
+			if (s.LegIk)
+				SolveLegs();        // before the arms, which keep clear of the legs
 			if (s.ArmIk)
 				SolveArms(dt, holdingTool || m_anchor > 0.5, s);
-			if (s.LegIk && m_anchor > 1e-3)
-				SolveLegs();
 			if (s.Hair && m_hair != null)
 			{
 				r.Fk(m_local, m_t, m_world, m_at);
@@ -167,32 +167,68 @@ namespace CharacterCreator
 
 		/// <summary>
 		/// On foot the clips' hip height only suits these legs while they are straight: with bent knees long ones would float and
-		/// short ones sink. The hips go where the lower foot is as high as the game's own; not in a body that lies or tumbles.
-		/// It follows as far as a foot is near the floor: in the air, where the lower foot changes from frame to frame, it holds.
+		/// short ones sink. So the hips' and each foot's height above the lower foot go as this body's standing hip height, its soles
+		/// included, is to the game's: standing, a sole lifts the hips by all of its height, in a crouch by less, and the knees take
+		/// up the rest. SolveLegs then bends the legs to that. Not in a body that lies or tumbles.
 		/// </summary>
-		void Plant(float dt)
+		void Plant()
 		{
 			Rig r = Rig;
-			double low = double.MaxValue, lowRef = double.MaxValue;
+			double lowest = double.MaxValue;
+			for (int side = 0; side < 2; side++)
+			{
+				Rig.Leg leg = r.Legs[side];
+				m_lowRef[side] = Low(leg, leg.BaseSole, m_atRef);
+				lowest = Math.Min(lowest, m_lowRef[side]);
+			}
+			double hips = 0, hipsRef = 0;
 			foreach (Rig.Leg leg in r.Legs)
 			{
-				M3 foot = m_worldRef[leg.Foot];
-				for (int i = 0; i < leg.Sole.Length; i++)
-				{
-					low = Math.Min(low, (m_at0[leg.Foot] + (foot * leg.Sole[i])).Y);
-					lowRef = Math.Min(lowRef, (m_atRef[leg.Foot] + (foot * leg.BaseSole[i])).Y);
-				}
+				hips += m_at0[leg.Thigh].Y / r.Legs.Length;
+				hipsRef += m_atRef[leg.Thigh].Y / r.Legs.Length;
 			}
 			double upright = (m_worldRef[r.Pelvis] * (r.BindRw[r.Pelvis].T * new V3(0, 1, 0))).Y;
 			double share = Math.Min(1, Math.Max(0, (upright - 0.3) / 0.4)) * (1 - m_anchor);
-			double near = Math.Min(1, Math.Max(0, (AirHeight - lowRef) / (AirHeight - FloorHeight)));
-			m_plant = dt > 0 ? m_plant + ((lowRef - low - m_plant) * (1 - Math.Exp(-PlantRate * near * dt))) : lowRef - low;
-			var shift = new V3(0, m_plant * share, 0);
+			double rise = lowest + ((hipsRef - lowest) * r.HipScale) - hips;
+			for (int side = 0; side < 2; side++)
+			{
+				Rig.Leg leg = r.Legs[side];
+				m_lift[side] = lowest + ((m_lowRef[side] - lowest) * r.HipScale) - Low(leg, leg.Sole, m_at0);
+			}
+			var shift = new V3(0, rise * share, 0);
 			int parent = r.Parent[r.Pelvis];
 			M3 parentW = parent < 0 ? M3.Identity : m_worldRef[parent];
 			m_t[r.Pelvis] += parentW.T * shift;
 			for (int i = 0; i < r.Count; i++)
 				m_at0[i] += shift;
+			for (int side = 0; side < 2; side++)
+			{
+				// the knee keeps its place beside the line from hip to ankle, a little to the thigh's front: an almost straight leg
+				// has no clear side of its own, and would snap back and forth
+				Rig.Leg leg = r.Legs[side];
+				var lift = new V3(0, (m_lift[side] - rise) * share, 0);
+				double part = (m_at0[leg.Calf] - m_at0[leg.Thigh]).Length;
+				part /= Math.Max(part + (m_at0[leg.Foot] - m_at0[leg.Calf]).Length, 1e-6);
+				V3 front = m_world0[leg.Thigh] * (r.BindRw[leg.Thigh].T * new V3(0, 0, -1));
+				m_at0[leg.Calf] += (lift * part) + (front * (KneeFront * share));
+				m_at0[leg.Foot] += lift;
+
+				// a leg reaches its full length softly, or the knee would snap straight; the foot stays a few mm short then
+				V3 line = m_at0[leg.Foot] - m_at0[leg.Thigh];
+				double full = (r.BindPw[leg.Calf] - r.BindPw[leg.Thigh]).Length + (r.BindPw[leg.Foot] - r.BindPw[leg.Calf]).Length;
+				double soft = full * SoftReach, start = full - soft, length = line.Length;
+				if (length > start)
+					m_at0[leg.Foot] = m_at0[leg.Thigh] + (line * ((full - (soft * Math.Exp((start - length) / soft))) / length));
+			}
+		}
+
+		/// <summary>The height of the lowest place under a foot.</summary>
+		double Low(Rig.Leg leg, V3[] sole, V3[] at)
+		{
+			double low = double.MaxValue;
+			foreach (V3 place in sole)
+				low = Math.Min(low, (at[leg.Foot] + (m_worldRef[leg.Foot] * place)).Y);
+			return low;
 		}
 
 		/// <summary>
