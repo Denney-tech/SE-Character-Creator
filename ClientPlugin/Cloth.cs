@@ -23,6 +23,10 @@ namespace CharacterCreator
 
 		const int FormatVersion = 1;
 		const float Least = 0.002f;         // m: the least room between the skin and any piece
+		const float HipRoom = 0.01f;        // m: the room of loose cloth around the hips, where the legs' lifting brings the body nearest to it
+		const float HipAbove = 0.1f;        // m from the hips' joint: as far as that goes in full ...
+		const float HipBelow = 0.2f;
+		const float HipFade = 0.06f;        // m: ... and over what height it ends
 		const float Kept = 0.006f;          // m: a piece further off than this may come nearer: its ties alone keep the rest of its thickness
 		const float Reach = 0.05f;          // m: skin further away has nothing to do with a piece
 		const float Apart = 0.003f;         // m between two pieces worn over each other
@@ -129,9 +133,9 @@ namespace CharacterCreator
 		/// <summary>
 		/// Puts the points (from first on in at) on a body: moves are those of MakeHuman's points (see Cage), bare and at the
 		/// source vertices' places on the kit's base body and on this one, skin and under faces in source vertices, under those of
-		/// what is worn beneath. kit names the base body.
+		/// what is worn beneath. kit names the base body. hips: the height of the hips' joint, for a loose piece.
 		/// </summary>
-		public void Fit(string kit, Vector3[] moves, Vector3[] bare, Vector3[] at, int first, List<int> skin, List<int> under)
+		public void Fit(string kit, Vector3[] moves, Vector3[] bare, Vector3[] at, int first, List<int> skin, List<int> under, float? hips)
 		{
 			Laid laid;
 			lock (m_laid)
@@ -148,11 +152,19 @@ namespace CharacterCreator
 			}
 			skin = laid.Skin;
 			List<int> faces = m_faces.ConvertAll(i => first + i);
-			Garments.KeepOff(faces, skin, at, p => laid.Room[p - first], Reach, twins: Twins);
+			Garments.KeepOff(faces, skin, at, Room, Reach, twins: Twins);
 			if (under.Count > 0)
 				Garments.KeepOff(faces, under, at, p => Apart + laid.Depth[p - first], UnderReach, ends: true, twins: Twins);
 			Stack(laid.Sheets, at, first, skin);
 			Carry(laid.At, at, first);
+
+			float Room(int p)
+			{
+				if (hips == null)
+					return laid.Room[p - first];
+				float past = Math.Max(at[p].Y - hips.Value - HipAbove, hips.Value - HipBelow - at[p].Y);
+				return Math.Max(laid.Room[p - first], (HipRoom * MathHelper.Clamp(1 - (past / HipFade), 0, 1)) + laid.Depth[p - first]);
+			}
 
 			int[] Twins(int p) => Array.ConvertAll(laid.Twins[p - first], i => first + i);
 		}

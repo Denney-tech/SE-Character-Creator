@@ -26,7 +26,10 @@ namespace CharacterCreator
 
 		const float CoverReach = 0.05f;     // m: what lies deeper under a piece of clothing is not hidden by it
 		const float CoverMargin = 0.04f;    // m from its edges
-		const float BaseReach = 0.03f;      // m: the same for underwear, which clothes may lie into, as it is as good as skin
+		const float SeatTop = 0.06f;        // m above the hips' joint: what a body sits on reaches up to here
+		const float TuckRoom = 0.003f;      // m between a boot and what is tucked into it
+		const float ClothMargin = 0.015f;   // m: the same for clothes beneath, which are often seen at an edge anyway
+		const float BaseReach = 0.05f;      // m: the same for underwear, which clothes may lie into, as it is as good as skin
 		const float BaseMargin = 0.01f;
 		const float BaseCovered = 0.8f;     // underwear that is covered this far goes whole: only its straps and hems would show
 
@@ -160,7 +163,7 @@ namespace CharacterCreator
 			foreach (MyMeshPartInfo part in parts)
 				indices.AddRange(part.m_indices);
 			Garments.PushOut(shapes.Garments, indices, source, basePos, newPos);
-			HashSet<int> hidden = clothes.Count > 0 ? PutOn(clothes, kit, kit.Cage.Moves(shapes, delta, weight, high), parts, source, basePos, newPos) : null;
+			HashSet<int> hidden = clothes.Count > 0 ? PutOn(clothes, kit, kit.Cage.Moves(shapes, delta, weight, high), HipHeight(tags, shapes.Bones, bones), parts, source, basePos, newPos) : null;
 			Matrix[] bareRest = suit == null ? null : Suit.Rest(tags);
 			MoveBones((MyModelBone[])tags["Bones"], shapes.Bones, bones);
 			MoveDummies((Dictionary<string, MyModelDummy>)tags["Dummies"], shapes.Dummies, dummies);
@@ -237,12 +240,15 @@ namespace CharacterCreator
 
 		/// <summary>
 		/// Fits the clothes one over the other. Returns the source vertices they hide: skin, underwear and clothes beneath.
+		/// Below the hips (their height) loose pieces hide only loose ones: the legs move apart from them.
 		/// </summary>
-		static HashSet<int> PutOn(List<Dressed> clothes, Kit kit, Vector3[] moves, List<MyMeshPartInfo> parts, int[] source, Vector3[] bare, Vector3[] at)
+		static HashSet<int> PutOn(List<Dressed> clothes, Kit kit, Vector3[] moves, float hips, List<MyMeshPartInfo> parts, int[] source, Vector3[] bare, Vector3[] at)
 		{
 			var skin = new List<int>();
 			var underwear = new List<int>();
-			var under = new List<int>();
+			var under = new List<int>();           // the outer sides of the clothes so far ...
+			var worn = new List<int>();            // ... and all of them
+			var none = new List<int>();
 			foreach (MyMeshPartInfo part in parts)
 			{
 				string name = part.GetMaterialName();
@@ -255,15 +261,29 @@ namespace CharacterCreator
 			var beneath = new HashSet<int>();       // underwear with a piece over it, edges and all
 			foreach (Dressed c in clothes)
 			{
-				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, under);
+				bool boots = c.Worn.Piece.Slots.Length == 1 && c.Worn.Piece.Slots[0] == Clothes.Boots;     // not armour that has some
+				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, boots ? none : under, c.Worn.Piece.IsLoose ? hips : (float?)null);
 				List<int> faces = c.Cloth.Faces(c.First);
+				if (boots && worn.Count > 0)
+					Garments.Tuck(worn, Garments.Outside(faces, skin, at, CoverReach), at, TuckRoom, CoverReach);
+				worn.AddRange(faces);
 				if (!c.Worn.Piece.Clear)
 				{
-					hidden.UnionWith(Garments.Covered(skin, faces, at, CoverReach, CoverMargin));
-					hidden.UnionWith(Garments.Against(underwear, faces, at, BaseReach, BaseMargin));
+					var covered = new HashSet<int>();
+					covered.UnionWith(Garments.Covered(skin, faces, at, CoverReach, CoverMargin));
+					covered.UnionWith(Garments.Against(underwear, faces, at, BaseReach, BaseMargin));
 					beneath.UnionWith(Garments.Against(underwear, faces, at, BaseReach, 0));
-					if (under.Count > 0)
-						hidden.UnionWith(Garments.Covered(under, faces, at, CoverReach, CoverMargin));
+					foreach (Dressed inner in clothes)
+					{
+						if (inner.First == c.First)
+							break;
+						List<int> cloth = inner.Cloth.Faces(inner.First);
+						HashSet<int> gone = Garments.Covered(cloth, faces, at, CoverReach, ClothMargin, bothSides: true);
+						(inner.Worn.Piece.IsLoose ? hidden : covered).UnionWith(gone);      // a dress under a coat goes with it, trousers don't
+					}
+					if (c.Worn.Piece.IsLoose)
+						covered.RemoveWhere(s => at[s].Y < hips + SeatTop);
+					hidden.UnionWith(covered);
 				}
 				under.AddRange(Garments.Outside(faces, skin, at, CoverReach));
 			}
@@ -279,6 +299,19 @@ namespace CharacterCreator
 					hidden.UnionWith(own);
 			}
 			return hidden;
+		}
+
+		/// <summary>How high the hips' joint is, once these bones have moved by these ways.</summary>
+		static float HipHeight(Dictionary<string, object> tags, string[] names, Vector3[] moves)
+		{
+			var bones = (MyModelBone[])tags["Bones"];
+			int i = Array.FindIndex(bones, b => b.Name == Footing.Hips);
+			int k = Array.IndexOf(names, Footing.Hips);
+			if (i < 0)
+				throw new InvalidDataException("the model has no bone " + Footing.Hips);
+			Vector3 moved = k < 0 ? Vector3.Zero : moves[k];
+			Matrix parent = bones[i].Parent < 0 ? Matrix.Identity : Suit.Rest(tags)[bones[i].Parent];
+			return Vector3.Transform(bones[i].Transform.Translation + moved, parent).Y;
 		}
 
 		/// <summary>

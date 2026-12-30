@@ -46,13 +46,16 @@ files. The plugin uses the assemblies of the player's own installed copy, and it
   plugin are built from.
 - The Viking beard and Viking moustache by Rehman Polanski (CC0), from the MakeHuman community's
   [Bodyparts 05](https://static.makehumancommunity.org/assets/assetpacks/bodyparts05.html) pack.
+- The main mod's clothes (CC0; listed in [tools/clothes_items.py](tools/clothes_items.py)): MakeHuman's own, and community items by
+  Cortu, MRT, MatCreator and Rehman Polanski, from the [asset packs](https://static.makehumancommunity.org/assets/assetpacks.html).
 
 ## In the Extras mod only
 
-These MakeHuman community items are shared under Creative Commons Attribution, not under this project's licence. They were changed:
-fitted to our characters, some thinned or with clips and ornaments left out, and their pictures turned into grey maps that take
-the chosen hair colour. The authors don't endorse this project. "CC BY" without a version is how the author states it; the
-current licence text is at <https://creativecommons.org/licenses/by/4.0/>.
+These MakeHuman community items are shared under Creative Commons Attribution, not under this project's licence. They were
+changed: fitted to our characters, some thinned or with clips and ornaments left out. The hair's pictures were turned into grey
+maps that take the chosen hair colour, the clothes' were made smaller and cut to what shows, the coveralls' replaced by a plain
+colour. The authors don't endorse this project. "CC BY" without a version is how the author states it; the current licence text is
+at <https://creativecommons.org/licenses/by/4.0/>.
 
 | In the mod | Title | Author | Licence | Pack |
 |---|---|---|---|---|
@@ -78,3 +81,28 @@ current licence text is at <https://creativecommons.org/licenses/by/4.0/>.
 | Inverted bob | [o4saken_chinesebob01](http://www.makehumancommunity.org/node/1474) | 04saken (shared by punkduck) | CC BY 4.0 | [hair03](https://static.makehumancommunity.org/assets/assetpacks/hair03.html) |
 | Long shaggy | [o4saken_long01](http://www.makehumancommunity.org/node/1471) | 04saken (shared by punkduck) | CC BY 4.0 | [hair01](https://static.makehumancommunity.org/assets/assetpacks/hair01.html) |
 | Long wavy beard | [elvs_beard1_longscruffy3](http://www.makehumancommunity.org/node/2611) | Elvaerwyn | CC BY | [bodyparts06](https://static.makehumancommunity.org/assets/assetpacks/bodyparts06.html) |
+| Tank top (women's) | [Tank_Top_01](http://www.makehumancommunity.org/node/341) | Mindfront (Sweden) | CC BY 4.0 | [shirts03](https://static.makehumancommunity.org/assets/assetpacks/shirts03.html) |
+| Tank top (men's) | [m_wifebeater_elv1](http://www.makehumancommunity.org/node/1431) | Elvaerwyn | CC BY | [shirts03](https://static.makehumancommunity.org/assets/assetpacks/shirts03.html) |
+| Camouflage T-shirt | [short_tail_camo_tee](http://www.makehumancommunity.org/node/433) | DredNicolson | CC BY | [shirts03](https://static.makehumancommunity.org/assets/assetpacks/shirts03.html) |
+| Shirt, untucked | [mens_shirt_untuck_elvbhp1f](http://www.makehumancommunity.org/node/1800) | Elvaerwyn | CC BY | [shirts02](https://static.makehumancommunity.org/assets/assetpacks/shirts02.html) |
+| Knitted sweater | [Knitted_Sweater_01](http://www.makehumancommunity.org/node/660) | Mindfront (Sweden) | CC BY 4.0 | [shirts02](https://static.makehumancommunity.org/assets/assetpacks/shirts02.html) |
+| Hooded jacket | [ladieshoodiedown1](http://www.makehumancommunity.org/node/1450) | Elvaerwyn | CC BY | [shirts02](https://static.makehumancommunity.org/assets/assetpacks/shirts02.html) |
+| Tight jeans | [Tightjeans](http://www.makehumancommunity.org/node/391) | punkduck | CC BY 3.0 | [pants02](https://static.makehumancommunity.org/assets/assetpacks/pants02.html) |
+| Classic jeans | [male-classic-jeans](http://www.makehumancommunity.org/node/1655) | punkduck | CC BY 4.0 | [pants02](https://static.makehumancommunity.org/assets/assetpacks/pants02.html) |
+| Rugged trousers | [M_Trousers_01](http://www.makehumancommunity.org/node/746) | Mindfront (Sweden) | CC BY 4.0 | [pants02](https://static.makehumancommunity.org/assets/assetpacks/pants02.html) |
+| Rescue trousers (men's) | [rescueteam-pants-male](http://www.makehumancommunity.org/node/1954) | Elvaerwyn + Punkduck | CC BY 4.0 | [suits03](https://static.makehumancommunity.org/assets/assetpacks/suits03.html) |
+| Rescue trousers (women's) | [rescueteam-pants-female](http://www.makehumancommunity.org/node/1959) | Elvaerwyn + Punkduck | CC BY 4.0 | [suits03](https://static.makehumancommunity.org/assets/assetpacks/suits03.html) |
+| Shorts with belt | [mens_trouser_short_elv1crf](http://www.makehumancommunity.org/node/1801) | Elvaerwyn | CC BY | [pants03](https://static.makehumancommunity.org/assets/assetpacks/pants03.html) |
+| Black mini skirt | [miniskirt](http://www.makehumancommunity.org/node/421) | punkduck | CC BY 3.0 | [skirts02](https://static.makehumancommunity.org/assets/assetpacks/skirts02.html) |
+| Midi skirt | [elvs_gored_midiskirt1](http://www.makehumancommunity.org/node/2576) | Elvaerwyn | CC BY | [skirts02](https://static.makehumancommunity.org/assets/assetpacks/skirts02.html) |
+| Cocktail dress | [Cocktaildress](http://www.makehumancommunity.org/node/379) | punkduck | CC BY 3.0 | [dress03](https://static.makehumancommunity.org/assets/assetpacks/dress03.html) |
+| Mechanic's coveralls | [elvs_male_mechanics_coverall1a](http://www.makehumancommunity.org/node/2698) | Elvaerwyn | CC BY | [suits03](https://static.makehumancommunity.org/assets/assetpacks/suits03.html) |
+| Dark suit | [M_Suit_01](http://www.makehumancommunity.org/node/390) | Mindfront (Sweden) | CC BY 4.0 | [suits03](https://static.makehumancommunity.org/assets/assetpacks/suits03.html) |
+| Winter coat | [Coat](http://www.makehumancommunity.org/node/443) | punkduck | CC BY 3.0 | [dress03](https://static.makehumancommunity.org/assets/assetpacks/dress03.html) |
+| Long cardigan | [F_Cardigan_Long_Open_Front](http://www.makehumancommunity.org/node/1528) | Mindfront (Sweden) | CC BY 4.0 | [shirts02](https://static.makehumancommunity.org/assets/assetpacks/shirts02.html) |
+| Tactical vest (men's) | [Tactical_Vest_male](http://www.makehumancommunity.org/node/848) | Mindfront (Sweden) | CC BY 4.0 | [equipment03](https://static.makehumancommunity.org/assets/assetpacks/equipment03.html) |
+| Tactical vest (women's) | [Tactical_Vest_female](http://www.makehumancommunity.org/node/847) | Mindfront (Sweden) | CC BY 4.0 | [equipment03](https://static.makehumancommunity.org/assets/assetpacks/equipment03.html) |
+| Running shoes | [RunningShoes](http://www.makehumancommunity.org/node/570) | punkduck | CC BY 3.0 | [shoes02](https://static.makehumancommunity.org/assets/assetpacks/shoes02.html) |
+| Biker boots (women's) | [Shoes_Biker_Boots_female](http://www.makehumancommunity.org/node/623) | Mindfront (Sweden) | CC BY 4.0 | [shoes03](https://static.makehumancommunity.org/assets/assetpacks/shoes03.html) |
+| Biker boots (men's) | [Shoes_Biker_Boots_male](http://www.makehumancommunity.org/node/624) | Mindfront (Sweden) | CC BY 4.0 | [shoes03](https://static.makehumancommunity.org/assets/assetpacks/shoes03.html) |
+| Winter boots | [WinterBoots](http://www.makehumancommunity.org/node/444) | punkduck | CC BY 3.0 | [shoes03](https://static.makehumancommunity.org/assets/assetpacks/shoes03.html) |

@@ -41,6 +41,12 @@ namespace CharacterCreator
 			new Fitting(cloth, skin) { Ends = ends, Twins = twins }.Push(pos, room, reach);
 		}
 
+		/// <summary>Draws the points of cloth in until each is beneath what goes over it, as trousers are tucked into a boot. The neighbours share each move.</summary>
+		public static void Tuck(List<int> cloth, IList<int> over, Vector3[] pos, float room, float reach)
+		{
+			new Fitting(cloth, over) { Ends = true, Beneath = true }.Push(pos, p => -room, reach);
+		}
+
 		/// <summary>Tells how far outside the skin each point of cloth lies, where the skin is within reach.</summary>
 		public static void Heights(List<int> cloth, IList<int> skin, Vector3[] pos, float reach, Action<int, float> tell)
 		{
@@ -85,10 +91,10 @@ namespace CharacterCreator
 
 		/// <summary>
 		/// The points of under that over hides: just beneath it, facing the same way, and further than margin from any edge of it, so
-		/// nothing shows that can be seen in at a neck, a sleeve or a hem.
+		/// nothing shows that can be seen in at a neck, a sleeve or a hem. bothSides: whichever way it faces, as cloth with a lining does.
 		/// </summary>
-		public static HashSet<int> Covered(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin) =>
-			Under(under, over, at, reach, margin, (hit, normal) => hit.Height <= Touching && Vector3.Dot(hit.Normal, normal) >= 0);
+		public static HashSet<int> Covered(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin, bool bothSides = false) =>
+			Under(under, over, at, reach, margin, (hit, normal) => hit.Height <= Touching && (bothSides || Vector3.Dot(hit.Normal, normal) >= 0));
 
 		static HashSet<int> Under(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin, Func<Hit, Vector3, bool> hides)
 		{
@@ -126,6 +132,7 @@ namespace CharacterCreator
 		sealed class Fitting
 		{
 			public bool Ends;
+			public bool Beneath;       // the cloth belongs under the other surface, not over it
 			public Func<int, int[]> Twins;
 
 			readonly Surface m_cloth;
@@ -215,13 +222,13 @@ namespace CharacterCreator
 					Array.Clear(push, 0, count);
 					Parallel.For(0, count, i =>
 					{
-						if (m_skin.Nearest(m_cloth.Points[i], reach, out Hit hit) && gap[i] - hit.Height > Least && !(Ends && hit.Beside))
+						if (m_skin.Nearest(m_cloth.Points[i], reach, out Hit hit) && (Beneath ? hit.Height - gap[i] : gap[i] - hit.Height) > Least && !(Ends && hit.Beside))
 						{
 							push[i] = (gap[i] - hit.Height) * hit.Normal;
 							Interlocked.Exchange(ref pushed, 1);
 						}
 					});
-					bool any = LiftFaces(push) || pushed != 0;
+					bool any = (!Beneath && LiftFaces(push)) || pushed != 0;
 					if (!any)
 						break;
 					Together(push);

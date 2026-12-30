@@ -27,6 +27,9 @@ from xml.sax.saxutils import quoteattr
 
 import numpy as np
 from PIL import Image, ImageDraw
+from scipy.ndimage import binary_dilation, gaussian_filter
+from scipy.sparse import coo_matrix, diags
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +46,7 @@ VERSION = 1
 MAX_FACES = 14000          # triangles; a heavier piece is thinned to this
 COARSE = 0.030             # m: longer sides are halved, so a piece can bend round a body
 NEAR = 16                  # places on the skin a point takes its bones from
+EVENED = 60                # rounds of evening out the bones of loose cloth
 LARGEST = 1024             # px; see tools/textures.py
 FIELDS = {"normal": "normalmapTexture", "ao": "aomapTexture"}
 
@@ -101,8 +105,9 @@ class Ground:
         self.bones = order
         self.tree = cKDTree(self.skin)
 
-    def carried(self, at):
-        """The bones a place goes with: those of the skin near it, from a wider patch the further off it is."""
+    def carried(self, at, faces=None):
+        """The bones a place goes with: those of the skin near it, from a wider patch the further off it is. With the faces of a piece that
+        hangs round the legs, they are also evened out over its cloth, the more the further it is from the skin."""
         d, near = self.tree.query(at, NEAR)
         reach = 0.5 * d[:, :1] + 0.01
         if (d[:, 0] > 0.03).any():                          # far from the skin, more places are needed for a smooth mix
@@ -112,6 +117,14 @@ class Ground:
         w = np.zeros((len(at), self.weights.shape[1]))
         for a in range(0, len(at), 1000):
             w[a:a + 1000] = np.einsum("pk,pkb->pb", share[a:a + 1000], self.weights[near[a:a + 1000]])
+        if faces is not None:
+            e = np.concatenate([faces[:, :2], faces[:, 1:], faces[:, [2, 0]]])
+            e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0)
+            links = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(at), len(at))).tocsr()
+            links = diags(1 / np.maximum(np.asarray(links.sum(1)).ravel(), 1)) @ links
+            much = 0.5 * np.clip((d[:, 0] - 0.03) / 0.05, 0, 1)[:, None]
+            for _ in range(EVENED):
+                w = (1 - much) * w + much * (links @ w)
         four = np.argsort(-w, axis=1)[:, :4]
         much = np.take_along_axis(w, four, 1)
         much[much < 0.01] = 0
@@ -161,9 +174,32 @@ def piece(item, clothes, ground):
     faces = np.stack([same.reshape(-1)[faces[:, :, 0]], faces[:, :, 1]], 2)
     f = faces[:, :, 0]
     faces = faces[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+    faces = one_way(at[first], faces)
     kept, again = np.unique(faces[:, :, 0], return_inverse=True)
     faces = np.stack([again.reshape(-1, 3), faces[:, :, 1]], 2)
     return at[first][kept], tie[first][kept], share[first][kept], faces, uvs, before
+
+
+def one_way(at, faces):
+    """Turns the faces that wind against the rest of the part they are joined to: they would be lit from the wrong side."""
+    t = faces[:, :, 0]
+    n = len(t)
+    a, b = t.reshape(-1), np.roll(t, -1, 1).reshape(-1)
+    order = np.lexsort((np.maximum(a, b), np.minimum(a, b)))
+    low, high, own, up = np.minimum(a, b)[order], np.maximum(a, b)[order], order // 3, (a < b)[order]
+    start = np.flatnonzero(np.r_[True, (low[1:] != low[:-1]) | (high[1:] != high[:-1])])
+    two = start[np.diff(np.r_[start, len(low)]) == 2]       # sides of exactly two faces
+    i, j, same = own[two], own[two + 1], up[two] != up[two + 1]
+    # each face twice, as it is and turned: sides join the ones that go together
+    p = np.concatenate([i, i + n])
+    q = np.concatenate([np.where(same, j, j + n), np.where(same, j + n, j)])
+    _, part = connected_components(coo_matrix((np.ones(len(p)), (p, q)), shape=(2 * n, 2 * n)), directed=False)
+    size = np.linalg.norm(np.cross(at[t[:, 1]] - at[t[:, 0]], at[t[:, 2]] - at[t[:, 0]]), axis=1)
+    much = np.bincount(part[:n], size, part.max() + 1)
+    turn = much[part[:n]] < much[part[n:]]                  # the greater share keeps its way
+    faces = faces.copy()
+    faces[turn] = faces[turn][:, ::-1]
+    return faces
 
 
 def finer(at, tie, share, faces, uvs):
@@ -247,7 +283,7 @@ def write(path, item, clothes, ground):
     uvs, same = np.unique(np.round(uvs, 5), axis=0, return_inverse=True)
     faces = np.stack([faces[:, :, 0], same.reshape(-1)[faces[:, :, 1]]], 2)
     corner, index, normal, tangent, binormal = frames(at, faces, uvs)
-    bone, much = ground.carried(at)
+    bone, much = ground.carried(at, faces[:, :, 0] if item.get("loose") else None)
     used, own = np.unique(bone[much > 0], return_inverse=True)
     small = np.zeros_like(bone)
     small[much > 0] = own
@@ -288,6 +324,13 @@ def picture(path, size):
         return np.array(Image.merge("RGBA", [c.resize((size, size), Image.LANCZOS) for c in im.split()])) if im.size != (size, size) else np.array(im)
 
 
+def upside_down(normals):
+    """Whether a normal map's green points down the picture; the game's points up. Makers use both, and only the picture tells: the
+    slopes of a real surface agree across both directions one way round. Blurred a little, so folds count and not the weave."""
+    across, along = (gaussian_filter(normals[..., k].astype(np.float32), 2) for k in (0, 1))
+    return (np.gradient(across, axis=0) * np.gradient(along, axis=1)).mean() > 0
+
+
 def shown(faces, uvs, size):
     im = Image.new("L", (size, size))
     draw = ImageDraw.Draw(im)
@@ -299,7 +342,7 @@ def shown(faces, uvs, size):
 def painted_as(item):
     """The name of the piece's textures: those cut from one outfit, with the same finish, share them."""
     name = re.sub(r"[^a-z0-9]+", "_", item["item"].lower())
-    return name + "".join("_%s%g" % (k, item[k]) for k in ("gloss", "metal") if k in item) + ("_" + item["picture"][0] if "picture" in item else "")
+    return name + "".join("_%s%g" % (k, item[k]) for k in ("gloss", "metal") if k in item) + ("_plain" if "colour" in item else "") + ("_" + item["picture"][0] if "picture" in item else "")
 
 
 def paint(item, clothes, out, faces, uvs):
@@ -322,7 +365,11 @@ def paint(item, clothes, out, faces, uvs):
     else:
         px = np.full((size, size, 4), 255, np.uint8)
         px[..., :3] = [round(255 * float(x)) for x in mat.get("diffuseColor", "0.5 0.5 0.5").split()[:3]]
-    clear = bool((px[..., 3][shown(faces, uvs, size)] < 100).mean() > 0.002)
+    if item.get("colour"):
+        px[..., :3] = item["colour"]
+    seen = shown(faces, uvs, size)
+    clear = bool((px[..., 3][seen] < 100).mean() > 0.002)
+    px[~binary_dilation(seen, iterations=max(2, size // 64)), :3] = np.median(px[seen][:, :3], axis=0)      # other pieces' parts, logos among them
     name = os.path.join(out, painted_as(item))
     if clear:
         mask = np.repeat(px[..., 3:], 4, 2)
@@ -335,6 +382,8 @@ def paint(item, clothes, out, faces, uvs):
     if named("normalmapTexture"):
         side = size
         ng = picture(named("normalmapTexture"), size)
+        if upside_down(ng):
+            ng[..., 1] = 255 - ng[..., 1]
     ng[..., 3] = round(255 * item.get("gloss", 0.25))
     convert(ng, name + "_ng.dds", False)
     add = np.full((64, 64, 4), (255, 0, 0, 0), np.uint8)
@@ -351,7 +400,7 @@ def credit(path, items, credits):
     head = "Clothes"
     with open(path, encoding="utf-8") as fh:
         text = fh.read().split("\n" + head + "\n")[0].rstrip("\n")
-    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, and their pictures made smaller.", ""]
+    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, their pictures made smaller and cut to what shows, the coveralls' in a plain colour.", ""]
     for i in items:
         title, author, page, licence, pack = credits[i["item"]]
         lines += ["%s: \"%s\" by %s, %s" % (i["label"], title, author, licence), "    %s" % page,
@@ -393,12 +442,15 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
                 if sets[painted_as(i)] is not i:
                     first = some[sets[painted_as(i)]]
                     some[sets[painted_as(i)]] = (first[0], np.concatenate([first[1], some[i][1] + [0, len(first[2])]]), np.concatenate([first[2], some[i][2]]))
+            for f in () if only else os.listdir(tex):
+                if not any(f.startswith(s + "_") and "_" not in f[len(s) + 1:] for s in sets):
+                    os.remove(os.path.join(tex, f))         # of a piece that is gone, or a preview's
             clear = dict(zip(sets, pool.map(lambda i: paint(i, clothes, tex, *some[i][1:]), sets.values())))
     lines = ['<?xml version="1.0" encoding="utf-8"?>', "<Clothes>"]
     lines += ["\t<Kit Name=%s Order=%s />" % (quoteattr(k), quoteattr(o)) for k, o in orders.items()]
     for i in some:
         see = clear.get(painted_as(i), os.path.exists(os.path.join(tex, painted_as(i) + "_alphamask.dds")))
-        lines.append("\t<Piece Id=%s Label=%s Slots=%s Layer=\"%d\" Textures=%s%s>" % (*(quoteattr(i[k]) for k in ("id", "label", "slots")), i["layer"], quoteattr(painted_as(i)), ' Clear="1"' if see else ""))
+        lines.append("\t<Piece Id=%s Label=%s Slots=%s Layer=\"%d\" Textures=%s%s%s>" % (*(quoteattr(i[k]) for k in ("id", "label", "slots")), i["layer"], quoteattr(painted_as(i)), ' Loose="1"' if i.get("loose") else "", ' Clear="1"' if see else ""))
         for k in i["kits"]:
             if (i["id"], k) in got:
                 sole = got[i["id"], k][0]

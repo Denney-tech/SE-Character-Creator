@@ -18,7 +18,7 @@ namespace CharacterCreator
 	/// &lt;/Clothes&gt;
 	/// </code>
 	/// Order is the kit's vertex order the pieces were made for. A piece takes one or more slots, lies over those of a lower Layer, and
-	/// comes in a shape for each kit it fits; Heel and Ball are its sole (see Footing), Clear says its cloth can be seen through; Textures
+	/// comes in a shape for each kit it fits; Loose=1 marks what hangs round the legs, as a skirt does; Heel and Ball are its sole (see Footing), Clear says its cloth can be seen through; Textures
 	/// is the name of its maps in the mod's Textures\CharacterCreator\Clothes.
 	/// Ids are saved with players' outfits and stay the same for good. Read-only after loading.
 	/// </summary>
@@ -26,6 +26,10 @@ namespace CharacterCreator
 	{
 		public const string Folder = "Clothes";
 		public const string FileName = "Clothes.xml";
+		public const string Boots = "Boots";    // the slot of footwear, which trousers of a lower layer are tucked into
+
+		/// <summary>What the material names of pieces that hang loose end in.</summary>
+		public const string Loose = "_Loose";
 
 		static readonly char[] s_space = { ' ' };
 
@@ -92,6 +96,7 @@ namespace CharacterCreator
 					Label = Required(e, "Label", path),
 					Slots = Required(e, "Slots", path).Split(s_space, StringSplitOptions.RemoveEmptyEntries),
 					Layer = (int)e.Attribute("Layer"),
+					IsLoose = (string)e.Attribute("Loose") == "1",
 					Clear = (string)e.Attribute("Clear") == "1",
 					Textures = Path.Combine(root, "Textures", Presets.Folder, Folder, Required(e, "Textures", path)),
 				};
@@ -119,10 +124,11 @@ namespace CharacterCreator
 			public string[] Slots;
 			public int Layer;
 			public bool Clear;
+			public bool IsLoose;            // it hangs round the legs, as a skirt or a coat does
 			public string Textures;         // their path, up to what each map's name ends in
 
 			/// <summary>Named after the slot, so the game's lists of materials to hide in first person can name it.</summary>
-			public string Material => Cloth.MaterialPrefix + Slots[0];
+			public string Material => Cloth.MaterialPrefix + Slots[0] + (IsLoose ? Loose : string.Empty);
 
 			public MyMaterialDescriptor Look()
 			{
