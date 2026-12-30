@@ -62,6 +62,9 @@ namespace CharacterCreator
 		public double SeatDown = double.NaN;
 		public double RibBack = double.NaN;
 
+		/// <summary>How far its bottom, what follows the pelvis itself, reaches below the pelvis' pivot.</summary>
+		public double SeatBottom = double.NaN;
+
 		/// <summary>The model's long hair; null when it has none.</summary>
 		public HairShape Hair;
 

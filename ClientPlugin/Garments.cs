@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using VRageMath;
 
@@ -26,6 +27,21 @@ namespace CharacterCreator
 		{
 			// Each garment writes only its own vertices and reads only those and the skin's.
 			Parallel.ForEach(garments, g => new Fitting(g, indices, source).Run(basePos, pos));
+		}
+
+		/// <summary>
+		/// Moves the points of cloth (faces, in the numbers of pos) out until each has its room to the skin; skin further away than reach
+		/// doesn't count. The neighbours share each push, so no spikes appear.
+		/// </summary>
+		public static void KeepOff(List<int> cloth, IList<int> skin, Vector3[] pos, Func<int, float> room, float reach)
+		{
+			new Fitting(cloth, skin).Push(pos, room, reach);
+		}
+
+		/// <summary>Tells how far outside the skin each point of cloth lies, where the skin is within reach.</summary>
+		public static void Heights(List<int> cloth, IList<int> skin, Vector3[] pos, float reach, Action<int, float> tell)
+		{
+			new Fitting(cloth, skin).Heights(pos, reach, tell);
 		}
 
 		/// <summary>The nearest point of a surface: its face, weights of the face's corners, outward normal, and how far
@@ -62,18 +78,37 @@ namespace CharacterCreator
 				}
 				m_cloth = new Surface(faces);
 				m_skin = new Surface(garment.Skin);
-				m_near = new List<int>[m_cloth.Points.Length];
-				for (int i = 0; i < m_near.Length; i++)
-					m_near[i] = new List<int>();
-				int[] t = m_cloth.Faces;
-				for (int i = 0; i < t.Length; i++)
+				m_near = Neighbours();
+			}
+
+			public Fitting(List<int> cloth, IList<int> skin)
+			{
+				m_cloth = new Surface(cloth);
+				m_skin = new Surface(skin);
+				m_near = Neighbours();
+			}
+
+			public void Heights(Vector3[] pos, float reach, Action<int, float> tell)
+			{
+				m_cloth.Take(pos);
+				m_skin.Take(pos);
+				for (int i = 0; i < m_cloth.Points.Length; i++)
 				{
-					int next = i % 3 == 2 ? t[i - 2] : t[i + 1];
-					if (!m_near[t[i]].Contains(next))
-						m_near[t[i]].Add(next);
-					if (!m_near[next].Contains(t[i]))
-						m_near[next].Add(t[i]);
+					if (m_skin.Nearest(m_cloth.Points[i], reach, out Hit hit))
+						tell(m_cloth.From(i), hit.Height);
 				}
+			}
+
+			public void Push(Vector3[] pos, Func<int, float> room, float reach)
+			{
+				int count = m_cloth.Points.Length;
+				m_cloth.Take(pos);
+				m_skin.Take(pos);
+				var gap = new float[count];
+				for (int i = 0; i < count; i++)
+					gap[i] = room(m_cloth.From(i));
+				Push(gap, reach);
+				m_cloth.Give(pos);
 			}
 
 			public void Run(Vector3[] basePos, Vector3[] pos)
@@ -87,27 +122,7 @@ namespace CharacterCreator
 
 				m_cloth.Take(pos);
 				m_skin.Take(pos);
-				var push = new Vector3[count];
-				for (int round = 0; round < Rounds; round++)
-				{
-					bool any = false;
-					Array.Clear(push, 0, count);
-					for (int i = 0; i < count; i++)
-					{
-						if (m_skin.Nearest(m_cloth.Points[i], Reach, out Hit hit) && gap[i] - hit.Height > Least)
-						{
-							push[i] = (gap[i] - hit.Height) * hit.Normal;
-							any = true;
-						}
-					}
-					any |= LiftFaces(push);
-					if (!any)
-						break;
-					Share(push);
-					for (int i = 0; i < count; i++)
-						m_cloth.Points[i] += push[i];
-					m_cloth.Update();
-				}
+				Push(gap, Reach);
 				m_cloth.Give(pos);
 			}
 
@@ -115,6 +130,49 @@ namespace CharacterCreator
 			{
 				if (by.LengthSquared() > push[i].LengthSquared())
 					push[i] = by;
+			}
+
+			void Push(float[] gap, float reach)
+			{
+				int count = gap.Length;
+				var push = new Vector3[count];
+				for (int round = 0; round < Rounds; round++)
+				{
+					int pushed = 0;
+					Array.Clear(push, 0, count);
+					Parallel.For(0, count, i =>
+					{
+						if (m_skin.Nearest(m_cloth.Points[i], reach, out Hit hit) && gap[i] - hit.Height > Least)
+						{
+							push[i] = (gap[i] - hit.Height) * hit.Normal;
+							Interlocked.Exchange(ref pushed, 1);
+						}
+					});
+					bool any = LiftFaces(push) || pushed != 0;
+					if (!any)
+						break;
+					Share(push);
+					for (int i = 0; i < count; i++)
+						m_cloth.Points[i] += push[i];
+					m_cloth.Update();
+				}
+			}
+
+			List<int>[] Neighbours()
+			{
+				var near = new List<int>[m_cloth.Points.Length];
+				for (int i = 0; i < near.Length; i++)
+					near[i] = new List<int>();
+				int[] t = m_cloth.Faces;
+				for (int i = 0; i < t.Length; i++)
+				{
+					int next = i % 3 == 2 ? t[i - 2] : t[i + 1];
+					if (!near[t[i]].Contains(next))
+						near[t[i]].Add(next);
+					if (!near[next].Contains(t[i]))
+						near[next].Add(t[i]);
+				}
+				return near;
 			}
 
 			/// <summary>Pushes for the corners of every face a skin vertex comes through.</summary>
@@ -196,6 +254,9 @@ namespace CharacterCreator
 				m_centre = new Vector3[m_order.Length];
 				m_radius = new float[m_order.Length];
 			}
+
+			/// <summary>A point's number in the array it was taken from.</summary>
+			public int From(int point) => m_from[point];
 
 			public void Take(Vector3[] pos)
 			{

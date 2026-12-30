@@ -28,7 +28,7 @@ namespace CharacterCreator
 		/// A file name for this kit and these values; the same inputs always give the same name. The mod's folder
 		/// counts, because the baked model holds full paths to its textures.
 		/// </summary>
-		public static string CacheName(Kit kit, IDictionary<string, float> values, Footing footing = default)
+		public static string CacheName(Kit kit, IDictionary<string, float> values, Footing footing = default, string suit = null)
 		{
 			var text = new StringBuilder();
 			text.Append(BakeVersion).Append('|').Append(kit.Stamp).Append('|').Append(kit.ModRoot.ToLowerInvariant());
@@ -41,15 +41,17 @@ namespace CharacterCreator
 			}
 			if (!footing.IsBarefoot)
 				text.Append("|sole=").Append(footing.Heel.ToString("R", CultureInfo.InvariantCulture)).Append('/').Append(footing.Ball.ToString("R", CultureInfo.InvariantCulture));
+			if (suit != null)
+				text.Append("|suit=").Append(suit.ToLowerInvariant()).Append('|').Append(new FileInfo(suit).Length).Append('|').Append(File.GetLastWriteTimeUtc(suit).Ticks);
 			return kit.Name + "_" + Kit.Hash(text.ToString()) + ".mwm";
 		}
 
 		/// <summary>
 		/// Bakes and writes the model to path (through a temporary file, so a reader never sees half of it). textures are
-		/// the painted ones its materials get. footing is what the body stands on. A portable model names its textures relative to the mod, for a model that
+		/// the painted ones its materials get. footing is what the body stands on, suit the model file of the game's suit it wears (null: none), which has soles of its own. A portable model names its textures relative to the mod, for a model that
 		/// ships in it; any other one by full path.
 		/// </summary>
-		public static void Bake(Kit kit, IDictionary<string, float> values, string path, IEnumerable<Paint.Texture> textures, bool portable = false, Footing footing = default)
+		public static void Bake(Kit kit, IDictionary<string, float> values, string path, IEnumerable<Paint.Texture> textures, bool portable = false, Footing footing = default, string suit = null)
 		{
 			var importer = new MyModelImporter();
 			importer.ImportData(kit.TemplatePath);
@@ -61,7 +63,7 @@ namespace CharacterCreator
 				throw new InvalidDataException(kit.TemplatePath + " has " + vertices.Length + " vertices, its shapes " + shapes.Source.Length);
 
 			var parts = (List<MyMeshPartInfo>)tags["MeshParts"];
-			Look.Choice hair = kit.Look.Chosen(Look.Hair, values);
+			Look.Choice hair = suit == null ? kit.Look.Chosen(Look.Hair, values) : null;     // under the suit's hood
 			MyMaterialDescriptor plain = parts.Find(p => p.GetMaterialName().StartsWith(HairRig.MaterialPrefix, StringComparison.Ordinal))?.m_MaterialDesc;
 			int[] source = Select(tags, parts, kit.Look.Hidden(values), shapes.Source, ref vertices);
 
@@ -134,9 +136,21 @@ namespace CharacterCreator
 			foreach (MyMeshPartInfo part in parts)
 				indices.AddRange(part.m_indices);
 			Garments.PushOut(shapes.Garments, indices, source, basePos, newPos);
+			Matrix[] bareRest = suit == null ? null : Suit.Rest(tags);
 			MoveBones((MyModelBone[])tags["Bones"], shapes.Bones, bones);
 			MoveDummies((Dictionary<string, MyModelDummy>)tags["Dummies"], shapes.Dummies, dummies);
+			if (suit != null)
+				footing = Suit.Sole;
 			footing.Apply(tags, source, newPos);
+			if (suit != null)
+			{
+				Suit.Load(suit).Add(kit.Folder + "|" + kit.Stamp, tags, parts, ref source, ref vertices, ref basePos, ref newPos, bareRest);
+				var covered = new HashSet<string>(parts.ConvertAll(p => p.GetMaterialName()).FindAll(Suit.Covers));
+				source = Select(tags, parts, covered, source, ref vertices);
+				indices.Clear();
+				foreach (MyMeshPartInfo part in parts)
+					indices.AddRange(part.m_indices);
+			}
 
 			HairCover cover = Cover(kit.Look, parts, hair, source, newPos, (HalfVector2[])tags["TexCoords0"]);
 

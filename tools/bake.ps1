@@ -1,9 +1,10 @@
 # Bakes a character model headless, with the plugin's own Baker (the net48 build), as the game would on spawn.
 # Run with Windows PowerShell (it loads the game's .NET Framework assemblies):
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\bake.ps1 -ModRoot MOD -Kit Female -Out OUT.mwm
-#       [-Character NAME] [-Preset NAME] [-Values "weight=0.6,muscle=0.4"] [-Sole HEEL/BALL] [-Portable] [-Extras MOD] [-Bin64 DIR] [-Plugin DLL]
+#       [-Character NAME] [-Preset NAME] [-Values "weight=0.6,muscle=0.4"] [-Sole HEEL/BALL] [-Suit] [-Portable] [-Extras MOD] [-Bin64 DIR] [-Plugin DLL]
 # Values add up: -Character takes a character's from MOD\CharacterCreator\Presets.xml, -Preset a preset's (in place of the character's), -Values
-# gives them directly (others stay at base). -Sole stands the body on a shoe's sole, its height in cm under the heel and the ball (9/2). -Extras is an add-on mod whose styles join the kit's. -Portable is for a model that ships in the mod: its painted textures go in
+# gives them directly (others stay at base). -Sole stands the body on a shoe's sole, its height in cm under the heel and the ball (9/2). -Suit
+# puts the installed game's space suit on it. -Extras is an add-on mod whose styles join the kit's. -Portable is for a model that ships in the mod: its painted textures go in
 # MOD\Textures\CharacterCreator\Painted and are named relative to the mod; else they go in a folder beside OUT.
 param(
     [Parameter(Mandatory = $true)][string]$ModRoot,
@@ -15,6 +16,7 @@ param(
     [string]$Values,
     [string]$Sole,
     [string]$Extras,
+    [switch]$Suit,
     [string]$Bin64 = "C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers\Bin64",
     [string]$Plugin
 )
@@ -78,12 +80,17 @@ public static class CcResolver
         $heel, $ball = $Sole.Split("/") | ForEach-Object { [float]::Parse($_, [Globalization.CultureInfo]::InvariantCulture) / 100 }
         $footing = New-Object CharacterCreator.Footing $heel, $ball
     }
+    $suitModel = [NullString]::Value
+    if ($Suit) {
+        $folder = if ($k.Look.Base -eq "Male") { "Astronaut" } else { "Astronaut\Female" }
+        $suitModel = Join-Path $Bin64 "..\Content\Models\Characters\$folder\SE_astronaut_LOD0.mwm"
+    }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $painted = if ($Portable) { Join-Path $root "Textures\CharacterCreator\Painted" } else { Join-Path (Split-Path -Parent $Out) "painted" }
     $textures = [CharacterCreator.Paint]::Plan($k, $v, $painted)
     foreach ($t in $textures) { [CharacterCreator.Paint]::Make($t) }
     $paint = $watch.ElapsedMilliseconds
-    [CharacterCreator.Baker]::Bake($k, $v, $Out, $textures, [bool]$Portable, $footing)
+    [CharacterCreator.Baker]::Bake($k, $v, $Out, $textures, [bool]$Portable, $footing, $suitModel)
     "baked $Out in $($watch.ElapsedMilliseconds) ms, $paint ms of it painting ($($v.Count) values)"
 }
 catch {

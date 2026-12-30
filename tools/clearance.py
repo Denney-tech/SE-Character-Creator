@@ -1,8 +1,8 @@
 r"""Checks whether bodies fit the blocks they sit and lie in: cockpits, seats, beds, cryopods.
 
-usage: python -I tools/clearance.py MOD OUT_FOLDER [--seats TEXT] [--worst N] [--plugin DLL] [--reuse] KIT:LABEL:VALUES[:HEEL/BALL] ...
+usage: python -I tools/clearance.py MOD OUT_FOLDER [--seats TEXT] [--worst N] [--plugin DLL] [--reuse] KIT:LABEL:VALUES[:HEEL/BALL|:suit] ...
 
-Bakes each body (KIT Female or Male, VALUES as tools/bake.ps1 takes them, or @PRESET; HEEL/BALL the sole it stands on, in cm), sits it in every block with the game's own
+Bakes each body (KIT Female or Male, VALUES as tools/bake.ps1 takes them, or @PRESET; HEEL/BALL the sole it stands on, in cm, or the game's suit), sits it in every block with the game's own
 clips and this plugin (SE Offline), and finds where a block's surface runs inside it: each of some thousand places on the skin is
 seen from the middle of its body part, and a surface in between is that far inside the body. The game's own character of the same sex, in
 its suit, is measured alike: it sinks into cushions too, so what counts is how much deeper ours goes. "rests" is how much higher the lowest place of its
@@ -57,7 +57,7 @@ def stage(mod, bodies, work, plugin=PLUGIN):
         kit, _, values, sole = bodies[i]
         out = os.path.join(work, "b%d" % i, "body.mwm")
         run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "bake.ps1"), "-ModRoot", mod, "-Kit", kit, "-Out", out, "-Plugin", os.path.abspath(plugin)]
-            + (["-Preset", values[1:]] if values.startswith("@") else ["-Values", values] if values else []) + (["-Sole", sole] if sole else []))
+            + (["-Preset", values[1:]] if values.startswith("@") else ["-Values", values] if values else []) + (["-Suit"] if sole == "suit" else ["-Sole", sole] if sole else []))
         block = next(b for b in blocks if "<SubtypeId>CC_%s</SubtypeId>" % kit in b)
         return re.sub(r"<Model>[^<]+", lambda m: "<Model>b%d\\body.mwm" % i, block.replace("CC_" + kit, "CC_Fit_%d" % i))
 
