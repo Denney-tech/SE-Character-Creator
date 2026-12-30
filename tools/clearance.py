@@ -191,16 +191,18 @@ def measure(job):
 def main(mod, out, text, worst, plugin, reuse, bodies):
     mod, out = os.path.abspath(mod), os.path.abspath(out)
     exe = offline()
-    work = os.path.join(out, "clearance_mod")              # deleted: a name nothing else has
-    real, scratch = (os.path.normcase(os.path.realpath(x)) for x in (mod, work))
-    if (real + os.sep).startswith(scratch + os.sep):
-        raise SystemExit("error: MOD is in %s, which this deletes; choose another OUT_FOLDER" % work)
+    scratch = os.path.join(out, "clearance_work")           # all that is ever deleted lies in here
+    for what, path in (("MOD", mod), ("the plugin", plugin)):
+        real, root = (os.path.normcase(os.path.realpath(x)) for x in (path, scratch))
+        if (real + os.sep).startswith(root + os.sep):
+            raise SystemExit("error: %s is in %s, where this deletes files; choose another OUT_FOLDER" % (what, scratch))
+    work = os.path.join(scratch, "mod")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     stage(mod, bodies, work, plugin)
     who = ["CC_Fit_%d" % i for i in range(len(bodies))]
     games = sorted({GAME[b[0]] for b in bodies})
-    seats_file, models = os.path.join(out, "seats.json"), os.path.join(out, "models")
+    seats_file, models = os.path.join(scratch, "seats.json"), os.path.join(scratch, "models")
     run([exe, "dump-seats", seats_file, "--mod", work] + [x for w in who + games for x in ("--character", w)])
     with open(seats_file, encoding="utf-8") as fh:
         seats = {k: s for k, s in json.load(fh).items() if text.lower() in k.lower()}
@@ -220,7 +222,7 @@ def main(mod, out, text, worst, plugin, reuse, bodies):
 
     def pose(w):
         clips = sorted({s["clip"][w] for s in seats.values() if s["clip"].get(w)})
-        folder = os.path.join(out, w)
+        folder = os.path.join(scratch, w)
         shutil.rmtree(folder, ignore_errors=True)
         run([exe, "dump-character", w, folder, "--mod", work, "--plugin", os.path.abspath(plugin), "--var", "sitting=1"] + [x for c in clips for x in ("--clip", c)])
         return folder
