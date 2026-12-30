@@ -48,13 +48,25 @@ namespace CharacterCreator
 		/// <summary>How far on a ladder the hands go below where the game's character has them: one rung for a body too short, else 0.</summary>
 		public readonly double LadderDrop;
 
+		/// <summary>How high this body's hips stand, soles included, for each metre of the base skeleton's.</summary>
+		public readonly double HipScale;
+
 		/// <summary>The thighs' and calves' shapes, for the contact step; null when the model's mesh wasn't found.</summary>
 		public LimbProfile[] LegProfiles;
+
+		/// <summary>
+		/// What the model rests on when it sits or lies, clothes included: how far it reaches behind the pelvis' pivot, and below
+		/// it with the thighs raised; and how far its upper back reaches behind the ribcage's pivot. NaN when the mesh wasn't found.
+		/// </summary>
+		public double SeatBack = double.NaN;
+		public double SeatDown = double.NaN;
+		public double RibBack = double.NaN;
 
 		/// <summary>The model's long hair; null when it has none.</summary>
 		public HairShape Hair;
 
 		const double RungSpacing = 0.4166;    // m, on every ladder of the game (dummies pole_1 and pole_2)
+		const double HeelBehind = 0.04;       // m the heel stands behind the ankle
 		const double MaxShortReach = 0.08;    // m less overhead reach than the base skeleton's that leaning can make up
 
 		/// <summary>The model's dummy that says whose clips it uses; without one, the female's.</summary>
@@ -160,9 +172,16 @@ namespace CharacterCreator
 					Calf = Need("SE_Rig" + side + "Calf"),
 					Foot = Need("SE_Rig" + side + "Foot"),
 				};
-				Legs[s].FootLift = BindPw[Legs[s].Foot].Y - BaseWorld(baseBones, baseIndex, "SE_Rig" + side + "Foot").Y;
+				V3 baseFoot = BaseWorld(baseBones, baseIndex, "SE_Rig" + side + "Foot");
+				string toe = "SE_Rig" + side + "R_Foot_tip1";
+				Legs[s].FootLift = BindPw[Legs[s].Foot].Y - baseFoot.Y;
+				Legs[s].Sole = SoleOf(BindRw[Legs[s].Foot], BindPw[Legs[s].Foot], BindPw[Need(toe)]);
+				Legs[s].BaseSole = SoleOf(BindRw[Legs[s].Foot], baseFoot, BaseWorld(baseBones, baseIndex, toe));
 				Arms[s].Reach = (BindPw[Arms[s].Forearm1] - BindPw[Arms[s].Upperarm]).Length + (BindPw[Arms[s].Palm] - BindPw[Arms[s].Forearm1]).Length;
 			}
+
+			HipScale = (BindPw[Legs[0].Thigh].Y + BindPw[Legs[1].Thigh].Y)
+				/ (BaseWorld(baseBones, baseIndex, "SE_RigLThigh").Y + BaseWorld(baseBones, baseIndex, "SE_RigRThigh").Y);
 
 			// how high the left hand reaches, standing, here and on the base skeleton
 			double baseReach = BaseWorld(baseBones, baseIndex, "SE_RigLUpperarm").Y
@@ -248,6 +267,13 @@ namespace CharacterCreator
 			}
 		}
 
+		/// <summary>The floor under the heel and the ball of a standing foot, seen from its ankle, in its bone's frame.</summary>
+		static V3[] SoleOf(M3 foot, V3 ankle, V3 ball) => new[]
+		{
+			foot.T * new V3(0, -ankle.Y, HeelBehind),
+			foot.T * new V3(ball.X - ankle.X, -ankle.Y, ball.Z - ankle.Z),
+		};
+
 		static V3 BaseWorld(MyModelBone[] baseBones, Dictionary<string, MyModelBone> index, string name)
 		{
 			if (!index.TryGetValue(name, out MyModelBone b))
@@ -302,6 +328,8 @@ namespace CharacterCreator
 			public int Calf;
 			public int Foot;
 			public double FootLift;   // m: this body's ankle above the floor in the bind pose, minus the base body's
+			public V3[] Sole;         // from the ankle to the floor under the heel and the ball, in the foot's frame
+			public V3[] BaseSole;     // the same on the base skeleton
 		}
 	}
 }

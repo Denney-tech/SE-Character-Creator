@@ -26,9 +26,14 @@ namespace CharacterCreator
 		const double MaxContactSpeed = 0.6;    // m/s: ... at most, when a passing thigh moves them far at once
 		const double ContactSlack = 3;   // 1/s: how fast an offset shrinks until the leg holds it
 		const double AnchorRate = 8;     // 1/s: how fast seated and ladder poses take over
+		const double KneeFront = 0.05;   // m: how far a straight leg's knee is taken to lie in front
+		const double SoftReach = 0.015;  // of a leg's length, the last bit it stretches ever more slowly
 		const double MaxHipShift = 0.20; // m: the most the hips move towards a ladder's rungs
 		const double MaxLean = 12 * Math.PI / 180;     // the most the chest leans towards a hand's target
 		const double MaxShoulder = 25 * Math.PI / 180; // ... and a shoulder blade comes forward
+		const double SuitBack = 0.166;   // m: how far the game's suit reaches behind the pelvis' pivot; its seats and beds are made for it
+		const double SuitRibBack = 0.11; // m: ... behind the ribcage's
+		const double SuitDown = 0.178;   // m: ... and below the pelvis' when it sits
 		const double ReachShare = 0.98;  // of an arm's straight length, the most IK asks of it
 
 		static readonly double[] NeckShare = { 0.3, 0.6, 0.9, 1.0 };   // cumulative share of the gaze turn: Neck, Neck2, Neck3, Head
@@ -47,6 +52,8 @@ namespace CharacterCreator
 		readonly V3[] m_elbowClear = new V3[2];
 		readonly V3[] m_handOffset = new V3[2];     // ... and as shown, following them smoothly
 		readonly V3[] m_elbowOffset = new V3[2];
+		readonly double[] m_lowRef = new double[2]; // the height under each foot of the game's own pose
+		readonly double[] m_lift = new double[2];   // how much higher each foot goes than the clip has it on this skeleton
 		readonly HairMotion m_hair;     // null: no long hair
 		double m_anchor;
 		bool m_onLadder;         // the anchored pose is the ladder's, until it has let go
@@ -115,19 +122,23 @@ namespace CharacterCreator
 				}
 			}
 
+			if (s.LegIk && m_anchor < 1)
+				Plant();
 			M3 headLocal = m_local[r.Head];
 			if (s.Neck)
 				SplitNeck();
 			if (s.Posture > 0)
 				EasePosture(s.Posture);
+			if (!m_onLadder && m_anchor > 1e-3 && !double.IsNaN(r.SeatBack))
+				Settle();
 			if (s.ArmIk && m_anchor > 1e-3)
 				Reach(ladder);
 			if (s.Neck)
 				KeepGaze(headLocal);
+			if (s.LegIk)
+				SolveLegs();        // before the arms, which keep clear of the legs
 			if (s.ArmIk)
 				SolveArms(dt, holdingTool || m_anchor > 0.5, s);
-			if (s.LegIk && m_anchor > 1e-3)
-				SolveLegs();
 			if (s.Hair && m_hair != null)
 			{
 				r.Fk(m_local, m_t, m_world, m_at);
@@ -152,6 +163,99 @@ namespace CharacterCreator
 		{
 			V3 step = (b - a) * f;
 			return a + (step * Math.Min(1, most / Math.Max(step.Length, 1e-9)));
+		}
+
+		/// <summary>
+		/// On foot the clips' hip height only suits these legs while they are straight: with bent knees long ones would float and
+		/// short ones sink. So the hips' and each foot's height above the lower foot go as this body's standing hip height, its soles
+		/// included, is to the game's: standing, a sole lifts the hips by all of its height, in a crouch by less, and the knees take
+		/// up the rest. SolveLegs then bends the legs to that. Not in a body that lies or tumbles.
+		/// </summary>
+		void Plant()
+		{
+			Rig r = Rig;
+			double lowest = double.MaxValue;
+			for (int side = 0; side < 2; side++)
+			{
+				Rig.Leg leg = r.Legs[side];
+				m_lowRef[side] = Low(leg, leg.BaseSole, m_atRef);
+				lowest = Math.Min(lowest, m_lowRef[side]);
+			}
+			double hips = 0, hipsRef = 0;
+			foreach (Rig.Leg leg in r.Legs)
+			{
+				hips += m_at0[leg.Thigh].Y / r.Legs.Length;
+				hipsRef += m_atRef[leg.Thigh].Y / r.Legs.Length;
+			}
+			double upright = (m_worldRef[r.Pelvis] * (r.BindRw[r.Pelvis].T * new V3(0, 1, 0))).Y;
+			double share = Math.Min(1, Math.Max(0, (upright - 0.3) / 0.4)) * (1 - m_anchor);
+			double rise = lowest + ((hipsRef - lowest) * r.HipScale) - hips;
+			for (int side = 0; side < 2; side++)
+			{
+				Rig.Leg leg = r.Legs[side];
+				m_lift[side] = lowest + ((m_lowRef[side] - lowest) * r.HipScale) - Low(leg, leg.Sole, m_at0);
+			}
+			var shift = new V3(0, rise * share, 0);
+			int parent = r.Parent[r.Pelvis];
+			M3 parentW = parent < 0 ? M3.Identity : m_worldRef[parent];
+			m_t[r.Pelvis] += parentW.T * shift;
+			for (int i = 0; i < r.Count; i++)
+				m_at0[i] += shift;
+			for (int side = 0; side < 2; side++)
+			{
+				// the knee keeps its place beside the line from hip to ankle, a little to the thigh's front: an almost straight leg
+				// has no clear side of its own, and would snap back and forth
+				Rig.Leg leg = r.Legs[side];
+				var lift = new V3(0, (m_lift[side] - rise) * share, 0);
+				double part = (m_at0[leg.Calf] - m_at0[leg.Thigh]).Length;
+				part /= Math.Max(part + (m_at0[leg.Foot] - m_at0[leg.Calf]).Length, 1e-6);
+				V3 front = m_world0[leg.Thigh] * (r.BindRw[leg.Thigh].T * new V3(0, 0, -1));
+				m_at0[leg.Calf] += (lift * part) + (front * (KneeFront * share));
+				m_at0[leg.Foot] += lift;
+
+				// a leg reaches its full length softly, or the knee would snap straight; the foot stays a few mm short then
+				V3 line = m_at0[leg.Foot] - m_at0[leg.Thigh];
+				double full = (r.BindPw[leg.Calf] - r.BindPw[leg.Thigh]).Length + (r.BindPw[leg.Foot] - r.BindPw[leg.Calf]).Length;
+				double soft = full * SoftReach, start = full - soft, length = line.Length;
+				if (length > start)
+					m_at0[leg.Foot] = m_at0[leg.Thigh] + (line * ((full - (soft * Math.Exp((start - length) / soft))) / length));
+			}
+		}
+
+		/// <summary>The height of the lowest place under a foot.</summary>
+		double Low(Rig.Leg leg, V3[] sole, V3[] at)
+		{
+			double low = double.MaxValue;
+			foreach (V3 place in sole)
+				low = Math.Min(low, (at[leg.Foot] + (m_worldRef[leg.Foot] * place)).Y);
+			return low;
+		}
+
+		/// <summary>
+		/// Seated or lying, the body rests where the game's suit does: its back (hips or upper back, whichever touches first)
+		/// on the seat's back or the mattress, the undersides of its thighs on the seat. With straight legs (lying, or in a
+		/// cockpit one stands in) it keeps its own hip height along the body.
+		/// </summary>
+		void Settle()
+		{
+			Rig r = Rig;
+			M3 turn = m_worldRef[r.Pelvis] * r.BindRw[r.Pelvis].T;
+			V3 up = turn * new V3(0, 1, 0);
+			V3 back = turn * new V3(0, 0, 1);
+			double raised = 0;
+			foreach (Rig.Leg leg in r.Legs)
+				raised += 1 + V3.Dot((m_atRef[leg.Calf] - m_atRef[leg.Thigh]).Normalized, up);
+			double sits = Math.Min(1, Math.Max(0, ((raised / r.Legs.Length) - 0.2) / 0.5));
+			sits *= sits * (3 - (2 * sits));
+			double high = (r.Delta[r.Pelvis].Y * (1 - sits)) - ((SuitDown - r.SeatDown) * sits);
+			r.Fk(m_local, m_t, m_world, m_at);
+			V3 spineRef = m_atRef[r.Ribcage] - m_atRef[r.Pelvis];
+			V3 spine = m_at[r.Ribcage] - m_at[r.Pelvis];
+			double behind = Math.Min(SuitBack - r.SeatBack, V3.Dot(spineRef - spine, back) + SuitRibBack - r.RibBack);
+			V3 rest = m_atRef[r.Pelvis] + (up * high) + (back * behind);
+			int parent = r.Parent[r.Pelvis];
+			M3 parentW = parent < 0 ? M3.Identity : m_world[parent];
+			m_t[r.Pelvis] += parentW.T * ((rest - m_at[r.Pelvis]) * m_anchor);
 		}
 
 		/// <summary>The neck's one bend over three joints: the same end direction.</summary>
