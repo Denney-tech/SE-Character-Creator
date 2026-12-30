@@ -52,9 +52,10 @@ namespace CharacterCreator
 				text.Append("|sole=").Append(footing.Heel.ToString("R", CultureInfo.InvariantCulture)).Append('/').Append(footing.Ball.ToString("R", CultureInfo.InvariantCulture));
 			if (suit != null)
 				text.Append("|suit=").Append(suit.ToLowerInvariant()).Append('|').Append(new FileInfo(suit).Length).Append('|').Append(File.GetLastWriteTimeUtc(suit).Ticks);
-			if (suit == null)
+			if (suit == null && worn != null && worn.Count > 0)
 			{
-				foreach (Clothes.Worn w in worn ?? Array.Empty<Clothes.Worn>())
+				text.Append("|cage=").Append(kit.CageStamp);
+				foreach (Clothes.Worn w in worn)
 					text.Append("|wear=").Append(w.Stamp);
 			}
 			return kit.Name + "_" + Kit.Hash(text.ToString()) + ".mwm";

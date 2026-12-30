@@ -156,10 +156,11 @@ namespace CharacterCreator
 			public Piece Piece;
 			public Shape Shape;
 
-			/// <summary>For the model's cache name: changes with the piece and its file.</summary>
+			/// <summary>For the model's cache name: changes with whatever of the piece shows in a bake.</summary>
 			public string Stamp => Piece.Id.ToLowerInvariant() + "/" + new FileInfo(Shape.File).Length + "/" + File.GetLastWriteTimeUtc(Shape.File).Ticks
 				+ "/" + Shape.Sole.Heel.ToString("R", CultureInfo.InvariantCulture) + "/" + Shape.Sole.Ball.ToString("R", CultureInfo.InvariantCulture)
-				+ "/" + Piece.Textures.ToLowerInvariant();
+				+ "/" + Piece.Textures.ToLowerInvariant() + "/" + string.Join("+", Piece.Slots).ToLowerInvariant()
+				+ "/" + Piece.Layer.ToString(CultureInfo.InvariantCulture) + (Piece.Clear ? "/clear" : string.Empty) + (Piece.IsLoose ? "/loose" : string.Empty);
 		}
 	}
 }

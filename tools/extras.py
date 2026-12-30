@@ -68,13 +68,13 @@ def fnv(text):
     return "%016x" % h
 
 
-def thinned(at, faces, uvs):
+def thinned(at, faces, uvs, most=MAX_FACES):
     with tempfile.TemporaryDirectory() as d:
         a, b, c = (os.path.join(d, n) for n in ("in.npz", "out.npz", "thin.py"))
         np.savez(a, at=at, faces=faces, uvs=uvs)
         with open(c, "w") as fh:
             fh.write(THIN)
-        r = subprocess.run([BLENDER, "--background", "--factory-startup", "--python-exit-code", "1", "--python", c, "--", a, b, str(MAX_FACES)],
+        r = subprocess.run([BLENDER, "--background", "--factory-startup", "--python-exit-code", "1", "--python", c, "--", a, b, str(most)],
                            capture_output=True, text=True)
         if r.returncode:
             raise SystemExit("error: thinning failed: " + (r.stderr or r.stdout)[-800:])

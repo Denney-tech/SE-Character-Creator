@@ -201,9 +201,13 @@ namespace CharacterCreator
 			List<MyMesh> meshes = new List<MyMesh>(model.GetMeshList() ?? new List<MyMesh>()).FindAll(m => m.Material != null);
 			List<MyMesh> apart = meshes.FindAll(m => Suit.IsGear(m.Material.Name));
 			List<MyMesh> skirts = meshes.FindAll(m => m.Material.Name.EndsWith(Clothes.Loose, StringComparison.Ordinal));
+
+			// Loose cloth doesn't carry a body that sits: it counts there only where nothing else is.
+			var seat = new HashSet<int> { rig.Pelvis, rig.SpineBones[0] };
 			var legs = new HashSet<int>();
 			foreach (Rig.Leg leg in rig.Legs)
 				legs.UnionWith(new[] { leg.Thigh, leg.Calf });
+			var spare = new List<KeyValuePair<int, V3>>();
 			for (int t = 0; t < triangles; t++)
 			{
 				if (apart.Exists(m => t >= m.TriStart && t < m.TriStart + m.TriCount))
@@ -216,6 +220,11 @@ namespace CharacterCreator
 				Add(tri.I0, blend.Value.Vertex0, skirt);
 				Add(tri.I1, blend.Value.Vertex1, skirt);
 				Add(tri.I2, blend.Value.Vertex2, skirt);
+			}
+			foreach (int bone in seat)
+			{
+				if (byBone[bone].Count == 0)
+					byBone[bone].AddRange(spare.FindAll(s => s.Key == bone).ConvertAll(s => s.Value));
 			}
 			return any ? byBone : null;
 
@@ -236,7 +245,10 @@ namespace CharacterCreator
 				int bone = skeleton != null && skeleton.Count > 0 ? (raw < skeleton.Count ? skeleton[raw] : -1) : raw;
 				if (bone < 0 || bone >= rig.Count || (skirt && legs.Contains(bone)))
 					return;
-				byBone[bone].Add(V3.From(model.GetVertex(id)));
+				if (skirt && seat.Contains(bone))
+					spare.Add(new KeyValuePair<int, V3>(bone, V3.From(model.GetVertex(id))));
+				else
+					byBone[bone].Add(V3.From(model.GetVertex(id)));
 				any = true;
 			}
 		}

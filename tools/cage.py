@@ -48,14 +48,36 @@ def points(folder):
         return turned(np.concatenate([z[m["key"]].astype(float), np.load(os.path.join(folder, "helpers.npy")).astype(float)]))
 
 
+def controls_of(folder):
+    """The kit's controls in its own order: name, low, base, high."""
+    with gzip.open(os.path.join(folder, "Shapes.ccs"), "rb") as fh:
+        b = fh.read()
+    n, = struct.unpack_from("<i", b, 8)
+    o = 16 + 4 * n + 4                                      # past the source vertices and the step
+    count, = struct.unpack_from("<i", b, o)
+    o += 4
+    out = []
+    for _ in range(count):
+        name, o = kit.rstr(b, o)
+        out.append((name, *struct.unpack_from("<fff", b, o)))
+        o += 12
+    return out
+
+
 def main(samples, folder):
     with open(os.path.join(samples, "controls.json"), encoding="utf-8") as fh:
         ctl = json.load(fh)
-    controls = ctl["controls"]
+    by_name = {c["name"]: c for c in ctl["controls"]}       # the kit may have some of them only
+    controls = []
+    for name, *ends in controls_of(folder):
+        c = by_name.get(name)
+        if c is None or not np.allclose(ends, [c["low"], c["base"], c["high"]], atol=1e-5):
+            raise SystemExit("error: the kit's %s isn't the samples'" % name)
+        controls.append(c)
     index = {c["name"]: i for i, c in enumerate(controls)}
     ends = [[e and e[1] for e in kit.ends_of(c)] for c in controls]
     jobs = list(ends)
-    pairs = [(index[a], index[b]) for a, b in ctl["pairs"]]
+    pairs = [(index[a], index[b]) for a, b in ctl["pairs"] if a in index and b in index]
     jobs += [[x and y and x + "+" + y for x in ends[i] for y in ends[j]] for i, j in pairs]
     _, used = skin_used(folder)
     base = points(os.path.join(samples, "base"))

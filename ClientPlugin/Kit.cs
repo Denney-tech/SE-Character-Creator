@@ -61,6 +61,9 @@ namespace CharacterCreator
 			}
 		}
 
+		/// <summary>For the cache names of bakes with clothes, the only ones the cage has a part in.</summary>
+		public string CageStamp => StampOf(new[] { Path.Combine(Folder, Cage.FileName) });
+
 		public string TemplatePath => Path.Combine(Folder, TemplateFile);
 
 		/// <summary>

@@ -23,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from xml.sax.saxutils import quoteattr
+from xml.etree import ElementTree
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -75,14 +75,6 @@ def material(folder, name):
         if len(w) == 2 and not w[0].startswith("#"):
             out[w[0]] = w[1].strip()
     return out
-
-
-def thinned(at, faces, uvs, count):
-    old, extras.MAX_FACES = extras.MAX_FACES, count
-    try:
-        return extras.thinned(at, faces, uvs)
-    finally:
-        extras.MAX_FACES = old
 
 
 class Ground:
@@ -162,7 +154,7 @@ def piece(item, clothes, ground):
         raise SystemExit("error: %s has points tied to nothing" % item["item"])
     before, most = len(faces), item.get("faces", MAX_FACES)
     if before > most * 1.02:
-        thin, thin_faces, thin_uvs = thinned(at, faces, uvs, most)
+        thin, thin_faces, thin_uvs = extras.thinned(at, faces, uvs, most)
         tri = faces[:, :, 0]
         k, w, _ = look.bind(thin, at[tri])                  # a kept point hangs on what the triangle it lies on hangs on
         tie = tie[tri[k]].reshape(len(thin), 9)
@@ -420,6 +412,14 @@ def credit(path, items, credits):
         fh.write(text + "\n".join(lines) + "\n")
 
 
+def earlier(path):
+    """What a list of clothes says: the kits' orders, and its pieces by id."""
+    if not os.path.exists(path):
+        return {}, {}
+    old = ElementTree.parse(path).getroot()
+    return {k.get("Name"): k.get("Order") for k in old.iter("Kit")}, {p.get("Id"): p for p in old.iter("Piece")}
+
+
 def main(kits, mod, clothes, bases, only, with_textures, more):
     clothes = clothes.split(";")
     items = CLOTHES
@@ -429,16 +429,22 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
         if missing:
             raise SystemExit("error: no credit for " + ", ".join(missing))
         credit(os.path.join(mod, "CharacterCreator", "Extras", "CREDITS.txt"), items, extras_clothes.CREDITS)
-    items = [i for i in items if not only or i["id"] in only]
+    if only:                                                # those that share a picture go together: it is cut to what they show
+        same = {painted_as(i) for i in items if i["id"] in only} if with_textures else set()
+        items = [i for i in items if i["id"] in only or painted_as(i) in same]
     root = os.path.join(mod, "CharacterCreator", "Clothes")
     tex = os.path.join(mod, "Textures", "CharacterCreator", "Clothes")
     os.makedirs(tex, exist_ok=True)
     got, orders = {}, {}
+    before = earlier(os.path.join(root, "Clothes.xml")) if only else None
     for pair in bases:
         name, sample = pair.split("=", 1)
         ground = Ground(os.path.join(kits, name), sample)
         orders[name] = ground.order
-        shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+        if before is None:
+            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+        elif before[0].get(name, ground.order) != ground.order:
+            raise SystemExit("error: the kit %s has changed since the other pieces were made: build them all" % name)
         mine = [i for i in items if name in i["kits"]]
         print(name)
         with ThreadPoolExecutor(4) as pool:
@@ -457,20 +463,30 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
                 if not any(f.startswith(s + "_") and "_" not in f[len(s) + 1:] for s in sets):
                     os.remove(os.path.join(tex, f))         # of a piece that is gone, or a preview's
             clear = dict(zip(sets, pool.map(lambda i: paint(i, clothes, tex, *some[i][1:]), sets.values())))
-    lines = ['<?xml version="1.0" encoding="utf-8"?>', "<Clothes>"]
-    lines += ["\t<Kit Name=%s Order=%s />" % (quoteattr(k), quoteattr(o)) for k, o in orders.items()]
+    pieces = {}
     for i in some:
         see = clear.get(painted_as(i), os.path.exists(os.path.join(tex, painted_as(i) + "_alphamask.dds")))
-        lines.append("\t<Piece Id=%s Label=%s Slots=%s Layer=\"%d\" Textures=%s%s%s>" % (*(quoteattr(i[k]) for k in ("id", "label", "slots")), i["layer"], quoteattr(painted_as(i)), ' Loose="1"' if i.get("loose") else "", ' Clear="1"' if see else ""))
+        p = pieces[i["id"]] = ElementTree.Element("Piece", Id=i["id"], Label=i["label"], Slots=i["slots"], Layer=str(i["layer"]), Textures=painted_as(i))
+        if i.get("loose"):
+            p.set("Loose", "1")
+        if see:
+            p.set("Clear", "1")
         for k in i["kits"]:
             if (i["id"], k) in got:
                 sole = got[i["id"], k][0]
-                heel = ' Heel="%.4f" Ball="%.4f"' % (sole, sole) if sole else ""
-                lines.append("\t\t<On Kit=\"%s\" File=\"%s\\%s.ccw\"%s />" % (k, k, i["id"], heel))
-        lines.append("\t</Piece>")
-    lines.append("</Clothes>")
-    with open(os.path.join(root, "Clothes.xml"), "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
+                ElementTree.SubElement(p, "On", Kit=k, File="%s\\%s.ccw" % (k, i["id"]), **({"Heel": "%.4f" % sole, "Ball": "%.4f" % sole} if sole else {}))
+    if before:                                              # what wasn't built now stays
+        orders = {**before[0], **orders}
+        for piece, old in before[1].items():
+            new = pieces.setdefault(piece, old)
+            if new is not old:
+                new.extend(on for on in old if (piece, on.get("Kit")) not in got)
+    out = ElementTree.Element("Clothes")
+    for k, o in orders.items():
+        ElementTree.SubElement(out, "Kit", Name=k, Order=o)
+    out.extend(pieces.values())
+    ElementTree.indent(out, "\t")
+    ElementTree.ElementTree(out).write(os.path.join(root, "Clothes.xml"), encoding="utf-8", xml_declaration=True)
     size = sum(os.path.getsize(os.path.join(d, f)) for r in (root, tex) for d, _, fs in os.walk(r) for f in fs)
     print("wrote %d pieces, %.0f MB" % (len(items), size / 1e6))
 
