@@ -13,8 +13,8 @@ namespace CharacterCreator
 	/// <summary>
 	/// The game's own space suit, read from the player's installed game and fitted to a baked body.
 	/// Its cloth is laid over the kit's base body once, bone by bone, and then follows the skin under it, keeping its distance to it: a suit
-	/// is thick, never a second skin. What lies on the cloth follows the cloth. Hard things (helmet, backpack, plates, boots) only
-	/// move, turn and change size as a whole. The boots have a sole the body stands on (Sole).
+	/// is thick, never a second skin. Straps on the cloth follow the cloth. Hard things (helmet, backpack, thrusters, plates, lamps,
+	/// screens, buckles) only move and turn: they have one size, whoever wears them. The boots come in the size of the foot, and have a sole the body stands on (Sole).
 	/// </summary>
 	public sealed class Suit
 	{
@@ -23,7 +23,16 @@ namespace CharacterCreator
 
 		const float SoleHeight = 0.03f;     // m
 		const float BootRoom = 0.05f;       // m: how much longer than the bare foot a boot is
-		const float Hard = 0.20f;           // m: a piece on the cloth up to this size keeps its shape; longer ones are straps
+		const float Hard = 0.20f;           // m: a piece on the cloth up to this size is hard ...
+		const float HardPlate = 0.36f;      // ... or up to this one, if it is no long and narrow strap
+		const float LegStrap = 0.125f;      // m: a piece on a leg that is thicker than this goes round it
+		const float Joined = 0.3f;          // hard pieces are one thing if this much of the smaller's room is in the larger's ...
+		const float JoinedRoom = 0.01f;     // ... each taken larger by this (m)
+		const float Tied = 0.05f;           // m: a strap's end so near to a plate goes with it
+		const float LiftReach = 0.06f;      // m: cloth further from a hard piece doesn't touch it
+		const float PlateReach = 0.06f;     // m a plate presses the cloth in at most
+		const float PlateRoom = 0.002f;     // m: how far beneath it the cloth ends up
+		const float MostLift = 0.05f;       // m a hard piece is lifted at most, to lie on the cloth and not in it
 		const float ClothReach = 0.07f;     // m: skin further away has nothing to do with the cloth
 		const float FieldWidth = 0.03f;     // m: how wide a patch of skin (or cloth) a place follows
 		const int Followed = 24;            // places at most in that patch
@@ -65,6 +74,8 @@ namespace CharacterCreator
 		readonly int[] m_source;                    // each vertex's point: vertices at one place are one
 		readonly Vector3[] m_at;                    // the points, as the game has them
 		readonly List<int>[] m_faces;               // by part, in points
+		readonly List<Thing> m_things = new List<Thing>();      // the hard pieces on the cloth, and the pack first
+		readonly HashSet<int> m_onThings = new HashSet<int>();  // their points
 		readonly Dictionary<string, Laid> m_laid = new Dictionary<string, Laid>();  // by kit
 
 		Suit(string path)
@@ -97,6 +108,8 @@ namespace CharacterCreator
 			m_faces = new List<int>[m_parts.Count];
 			for (int i = 0; i < m_faces.Length; i++)
 				m_faces[i] = m_parts[i].m_indices.ConvertAll(k => m_source[k]);
+			Find();
+			Stiffen();
 		}
 
 		/// <summary>The suit in a model file of the game's, read on first use.</summary>
@@ -261,6 +274,46 @@ namespace CharacterCreator
 				size += share[i] * Vector3.Dot(Vector3.Transform(from[i] - a, turn), to[i] - b);
 			float k1 = spread > 1e-12 ? MathHelper.Clamp((float)(size / spread), smallest, largest) : 1;
 			return Matrix.CreateTranslation(-a) * Matrix.CreateScale(k1) * Matrix.CreateFromQuaternion(turn) * Matrix.CreateTranslation(b);
+		}
+
+		/// <summary>Hard pieces (faces) that sit in one another, as a buckle on a pouch, put together.</summary>
+		internal static List<List<int>> Together(List<List<int>> pieces, Vector3[] at)
+		{
+			var box = pieces.ConvertAll(piece =>
+			{
+				var b = BoundingBox.CreateInvalid();
+				foreach (int p in piece)
+					b.Include(at[p]);
+				b.Inflate(JoinedRoom);
+				return b;
+			});
+			var of = new int[pieces.Count];
+			for (int i = 0; i < of.Length; i++)
+			{
+				of[i] = i;
+				for (int k = 0; k < i; k++)
+				{
+					Vector3 both = Vector3.Max(Vector3.Zero, Vector3.Min(box[i].Max, box[k].Max) - Vector3.Max(box[i].Min, box[k].Min));
+					if (both.Volume < Joined * Math.Min(box[i].Size.Volume, box[k].Size.Volume))
+						continue;
+					int from = of[i], to = of[k];
+					for (int j = 0; j <= i; j++)
+						of[j] = of[j] == from ? to : of[j];
+				}
+			}
+			var things = new List<List<int>>();
+			for (int i = 0; i < of.Length; i++)
+			{
+				var faces = new List<int>();
+				for (int k = 0; k < of.Length; k++)
+				{
+					if (of[k] == i)
+						faces.AddRange(pieces[k]);
+				}
+				if (faces.Count > 0)
+					things.Add(faces);
+			}
+			return things;
 		}
 
 		static Converter<int, int> Of(int[] source) => i => source[i];
@@ -498,6 +551,105 @@ namespace CharacterCreator
 
 		int[] Sides() => Sides(m_tags, m_source, m_at.Length);
 
+		/// <summary>Finds the hard pieces. Those that sit in one another (a thruster, its nozzles and the plate it is on) are one thing.</summary>
+		void Find()
+		{
+			var pack = new List<int>();
+			var pieces = new List<List<int>>();
+			int[] side = Sides();
+			for (int i = 0; i < m_parts.Count; i++)
+			{
+				string name = m_parts[i].GetMaterialName();
+				if (name == Pack)
+					pack.AddRange(m_faces[i]);
+				else if (name == Gear || Cloth.ContainsKey(name))
+					pieces.AddRange(Pieces(m_faces[i]).FindAll(p => IsHard(p, side) && !IsOfHelmet(name, p)));
+			}
+			if (pack.Count > 0)
+				m_things.Add(new Thing(pack, m_at));
+			foreach (List<int> faces in Together(pieces, m_at))
+				m_things.Add(new Thing(faces, m_at));
+			foreach (Thing t in m_things)
+				m_onThings.UnionWith(t.Points);
+		}
+
+		/// <summary>Whether a piece can't bend. What can is long (harness, belt) or goes round a leg.</summary>
+		bool IsHard(List<int> piece, int[] side)
+		{
+			var box = BoundingBox.CreateInvalid();
+			foreach (int p in piece)
+				box.Include(m_at[p]);
+			var sizes = new[] { box.Size.X, box.Size.Y, box.Size.Z };
+			Array.Sort(sizes);
+			bool strap = side[piece[0]] >= 3 && sizes[0] > LegStrap;
+			return !strap && (sizes[2] <= Hard || (sizes[2] <= HardPlate && sizes[1] >= sizes[2] / 2));
+		}
+
+		/// <summary>Whether a piece of a cloth material belongs to the helmet.</summary>
+		bool IsOfHelmet(string name, List<int> piece) => name != Gear && (Lowest(m_at, piece) > HelmetBits || (Lowest(m_at, piece) > 1.5f && name == "Cloth"));
+
+		/// <summary>Has every hard thing move with the same bones all over, so that no pose bends it.</summary>
+		void Stiffen()
+		{
+			var of = new Dictionary<int, int>();
+			for (int t = 0; t < m_things.Count; t++)
+			{
+				foreach (int p in m_things[t].Points)
+					of[p] = t;
+			}
+			var indices = (Vector4I[])m_tags["BlendIndices"];
+			var weights = (Vector4[])m_tags["BlendWeights"];
+			var sums = m_things.ConvertAll(t => new Dictionary<int, float>());
+			for (int v = 0; v < m_source.Length; v++)
+			{
+				if (!of.TryGetValue(m_source[v], out int t))
+					continue;
+				for (int k = 0; k < 4; k++)
+				{
+					sums[t].TryGetValue(indices[v][k], out float sum);
+					sums[t][indices[v][k]] = sum + Math.Max(0, weights[v][k]);
+				}
+			}
+			var bones = new Vector4I[sums.Count];
+			var shares = new Vector4[sums.Count];
+			for (int t = 0; t < sums.Count; t++)
+			{
+				var most = new List<KeyValuePair<int, float>>(sums[t]);
+				most.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : a.Key.CompareTo(b.Key));
+				float all = 0;
+				for (int k = 0; k < 4 && k < most.Count; k++)
+					all += most[k].Value;
+				for (int k = 0; k < 4 && k < most.Count && all > 0; k++)
+				{
+					bones[t][k] = most[k].Key;
+					shares[t][k] = most[k].Value / all;
+				}
+			}
+			for (int v = 0; v < m_source.Length; v++)
+			{
+				if (!of.TryGetValue(m_source[v], out int t))
+					continue;
+				indices[v] = bones[t];
+				weights[v] = shares[t];
+			}
+		}
+
+		/// <summary>Something hard on the suit: one piece, or several that are fixed to each other.</summary>
+		sealed class Thing
+		{
+			public readonly int[] Points;
+			public readonly List<int> Faces;
+			public readonly float Size;
+
+			public Thing(List<int> faces, Vector3[] at)
+			{
+				Faces = faces;
+				var points = new HashSet<int>(faces);
+				Points = Sorted(points);
+				Size = Suit.Size(at, points);
+			}
+		}
+
 		/// <summary>The suit on one kit's base body, and what each of its places follows. Read-only once made.</summary>
 		sealed class Laid
 		{
@@ -510,12 +662,14 @@ namespace CharacterCreator
 			readonly List<int> m_hoodFaces = new List<int>();
 			readonly Bond[] m_toSkin;           // by m_cloth
 			readonly int[] m_soft;              // points that lie on the cloth and bend with it
-			readonly List<int[]> m_hard = new List<int[]>();    // pieces on it that don't
+			readonly Dictionary<int, KeyValuePair<int, float>> m_tied = new Dictionary<int, KeyValuePair<int, float>>();    // of those, the ends that go with a thing: which, how much
+			readonly List<int> m_thingFaces = new List<int>();
+			readonly List<int> m_plates = new List<int>();      // the outer faces of the large ones, which the cloth can't come through
+			readonly Dictionary<int, float> m_over = new Dictionary<int, float>();      // how far off the cloth each point of the things is
 			readonly List<int[]> m_boots = new List<int[]>();
-			readonly int[] m_pack;
 			readonly int[] m_helmet;
 			readonly Dictionary<int, Bond> m_toCloth = new Dictionary<int, Bond>();
-			readonly Bond m_chest;
+			readonly int m_chest;               // the thing the front flames come from
 
 			public Laid(Suit suit, Dictionary<string, object> tags, int[] source, Vector3[] bare, List<int> skin, Matrix[] bareRest)
 			{
@@ -526,7 +680,6 @@ namespace CharacterCreator
 				var cloth = new HashSet<int>();
 				var hood = new HashSet<int>();
 				var helmet = new HashSet<int>();
-				var pack = new HashSet<int>();
 				var boots = new List<int>();
 				var over = new List<int>();
 				for (int i = 0; i < suit.m_parts.Count; i++)
@@ -537,11 +690,13 @@ namespace CharacterCreator
 					{
 						foreach (List<int> piece in Pieces(faces))
 						{
-							if (Lowest(at, piece) > HelmetBits || (Lowest(at, piece) > 1.5f && name == "Cloth"))
+							if (suit.IsOfHelmet(name, piece))
 							{
 								helmet.UnionWith(piece);
 								continue;
 							}
+							if (suit.m_onThings.Contains(piece[0]))
+								continue;
 							m_clothFaces.AddRange(piece);
 							cloth.UnionWith(piece);
 							foreach (int p in piece)
@@ -563,11 +718,7 @@ namespace CharacterCreator
 					{
 						boots.AddRange(faces);
 					}
-					else if (name == Pack)
-					{
-						pack.UnionWith(faces);
-					}
-					else if (!IsBody(suit.m_parts[i]))
+					else if (name != Pack && !IsBody(suit.m_parts[i]))
 					{
 						over.AddRange(faces);
 					}
@@ -575,20 +726,32 @@ namespace CharacterCreator
 				m_cloth = Sorted(cloth);
 				m_hood = Sorted(hood);
 				m_helmet = Sorted(helmet);
-				m_pack = Sorted(pack);
 				for (int side = -1; side <= 1; side += 2)
 					m_boots.Add(Sorted(new HashSet<int>(boots.FindAll(p => at[p].X * side > 0))));
 
 				var soft = new HashSet<int>();
-				foreach (List<int> piece in Pieces(over))
-				{
-					var own = new HashSet<int>(piece);
-					if (Size(at, own) > Hard)
-						soft.UnionWith(own);
-					else
-						m_hard.Add(Sorted(own));
-				}
+				soft.UnionWith(over);
+				soft.ExceptWith(suit.m_onThings);
 				m_soft = Sorted(soft);
+				foreach (int p in m_soft)
+				{
+					float best = Tied * Tied;
+					int to = -1;
+					for (int t = 0; t < suit.m_things.Count; t++)
+					{
+						if (suit.m_things[t].Size <= Hard)
+							continue;               // those lie on the strap, not the strap on them
+						foreach (int q in suit.m_things[t].Points)
+						{
+							if ((at[q] - at[p]).LengthSquared() >= best)
+								continue;
+							best = (at[q] - at[p]).LengthSquared();
+							to = t;
+						}
+					}
+					if (to >= 0)
+						m_tied[p] = new KeyValuePair<int, float>(to, MathHelper.SmoothStep(0, 1, 1 - ((float)Math.Sqrt(best) / Tied)));
+				}
 
 				// The cloth off the skin of the base body.
 				m_room = new float[at.Length];
@@ -605,15 +768,32 @@ namespace CharacterCreator
 				Parallel.For(0, m_cloth.Length, i => m_toSkin[i] = new Bond(on[m_cloth[i]], bare, skinPoints, s => Meet(own1[m_cloth[i]], side1[s])));
 
 				var follow = new List<int>(m_soft);
-				foreach (int[] piece in m_hard)
-					follow.AddRange(piece);
-				follow.AddRange(m_pack);
+				follow.AddRange(suit.m_onThings);
 				var bonds = new Bond[follow.Count];
 				Parallel.For(0, bonds.Length, i => bonds[i] = new Bond(at[follow[i]], at, m_cloth, s => Meet(own1[follow[i]], own1[s])));
 				for (int i = 0; i < bonds.Length; i++)
 					m_toCloth[follow[i]] = bonds[i];
+				foreach (Thing t in suit.m_things)
+				{
+					m_thingFaces.AddRange(t.Faces);
+					if (t.Size > Hard && t != suit.m_things[0])
+						m_plates.AddRange(Garments.Outside(t.Faces, m_clothFaces, at, 2 * PlateReach));
+				}
+				Garments.Heights(m_thingFaces, m_clothFaces, at, LiftReach, (int p, float height) => m_over[p] = height);
 				int chest = Array.IndexOf(suit.m_bones, ChestBone);
-				m_chest = chest < 0 ? null : new Bond(suit.m_rest[chest].Translation, at, m_cloth, s => own1[s] == 0);
+				float nearest = float.MaxValue;
+				m_chest = -1;
+				for (int t = 0; t < suit.m_things.Count && chest >= 0; t++)
+				{
+					foreach (int p in suit.m_things[t].Points)
+					{
+						float d = (at[p] - suit.m_rest[chest].Translation).LengthSquared();
+						if (d >= nearest)
+							continue;
+						nearest = d;
+						m_chest = t;
+					}
+				}
 			}
 
 			public Vector3[] Fit(Vector3[] bare, Vector3[] body, List<int> skin, List<int> head, Matrix helmet, out Matrix pack, out Matrix chest)
@@ -631,10 +811,13 @@ namespace CharacterCreator
 
 				foreach (int p in m_soft)
 					to[p] = at[p] + m_toCloth[p].Mean(at, to);
-				foreach (int[] piece in m_hard)
-					Whole(piece, at, to, 0.9f, 1.1f);
-				pack = Whole(m_pack, at, to, 0.88f, 1.1f);
-				chest = Matrix.CreateTranslation(m_chest?.Mean(at, to) ?? Vector3.Zero);
+				List<Matrix> placed = m_suit.m_things.ConvertAll(t => Whole(t.Points, at, to));
+				Lift(placed, at, to);
+				Garments.Tuck(m_clothFaces, m_plates, to, PlateRoom, PlateReach);
+				foreach (KeyValuePair<int, KeyValuePair<int, float>> end in m_tied)
+					to[end.Key] = Vector3.Lerp(to[end.Key], Vector3.Transform(at[end.Key], placed[end.Value.Key]), end.Value.Value);
+				pack = placed.Count > 0 ? placed[0] : Matrix.Identity;
+				chest = m_chest >= 0 ? placed[m_chest] : Matrix.Identity;
 				foreach (int p in m_helmet)
 					to[p] = Vector3.Transform(at[p], helmet);
 
@@ -673,8 +856,23 @@ namespace CharacterCreator
 			static float Collar(Vector3 p) => MathHelper.SmoothStep(0, 1, MathHelper.Clamp((p.Y - CollarLow) / (CollarHigh - CollarLow), 0, 1))
 				* MathHelper.SmoothStep(0, 1, MathHelper.Clamp((CollarWide - Math.Abs(p.X)) / 0.06f, 0, 1));
 
-			/// <summary>Moves a hard piece as the cloth under it moves, in one: turned, moved and within limits larger or smaller.</summary>
-			Matrix Whole(int[] piece, Vector3[] at, Vector3[] to, float smallest, float largest)
+			/// <summary>Lifts the things that sank into the cloth, until each lies on it as it did on the game's own.</summary>
+			void Lift(List<Matrix> placed, Vector3[] at, Vector3[] to)
+			{
+				Dictionary<int, Vector3> lack = Garments.Lacks(m_thingFaces, m_clothFaces, to, LiftReach, m_over);
+				for (int t = 0; t < placed.Count; t++)
+				{
+					Vector3 by = Garments.Lift(m_suit.m_things[t].Points, lack, MostLift);
+					if (by == Vector3.Zero)
+						continue;
+					placed[t] *= Matrix.CreateTranslation(by);
+					foreach (int p in m_suit.m_things[t].Points)
+						to[p] += by;
+				}
+			}
+
+			/// <summary>Moves and turns a hard thing as the cloth under it moves.</summary>
+			Matrix Whole(int[] piece, Vector3[] at, Vector3[] to)
 			{
 				var goal = new Vector3[piece.Length];
 				var share = new float[piece.Length];
@@ -687,7 +885,7 @@ namespace CharacterCreator
 					goal[i] = at[piece[i]] + b.Mean(at, to);
 					share[i] = (float)Math.Exp(-(b.Distance - nearest) / 0.03f) + 1e-3f;     // what lies on the cloth says where it goes
 				}
-				Matrix m = Similar(Array.ConvertAll(piece, p => at[p]), goal, share, smallest, largest);
+				Matrix m = Similar(Array.ConvertAll(piece, p => at[p]), goal, share, 1, 1);
 				foreach (int p in piece)
 					to[p] = Vector3.Transform(at[p], m);
 				return m;

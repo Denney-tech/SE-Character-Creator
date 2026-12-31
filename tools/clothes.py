@@ -644,6 +644,12 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
         p = pieces[i["id"]] = ElementTree.Element("Piece", Id=i["id"], Label=i["label"], Slots=i["slots"], Layer=str(i["layer"]), Textures=painted_as(i))
         if i.get("loose"):
             p.set("Loose", "1")
+        if i.get("hard"):
+            p.set("Hard", str(i["hard"]))
+        if i.get("sized"):
+            p.set("Sized", "1")
+        if i.get("fitted"):
+            p.set("Fitted", "1")
         if see:
             p.set("Clear", "1")
         p.extend(zones.get(i["id"], () if with_textures else old_zones.get(i["id"], ())))

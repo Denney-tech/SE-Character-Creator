@@ -141,6 +141,9 @@ namespace CharacterCreator
 					Layer = (int)e.Attribute("Layer"),
 					IsLoose = (string)e.Attribute("Loose") == "1",
 					Clear = (string)e.Attribute("Clear") == "1",
+					Hard = Number(e, "Hard"),
+					IsFitted = (string)e.Attribute("Fitted") == "1",
+					IsSized = (string)e.Attribute("Sized") == "1",
 					Textures = Path.Combine(root, "Textures", Presets.Folder, Folder, Required(e, "Textures", path)),
 					Picture = Path.Combine(folder, "Colours", Required(e, "Textures", path)),
 				};
@@ -173,6 +176,9 @@ namespace CharacterCreator
 			public string[] Slots;
 			public int Layer;
 			public bool Clear;
+			public float Hard;              // m: its parts up to this size are hard (pouches, buckles, plates) and never bend
+			public bool IsSized;            // those come in the wearer's size, as armour does
+			public bool IsFitted;           // it is drawn in under the chest
 			public bool IsLoose;            // it hangs round the legs, as a skirt or a coat does
 			public string Textures;         // their path, up to what each map's name ends in
 			public string Picture;          // what its colours are painted from
@@ -227,7 +233,7 @@ namespace CharacterCreator
 			public string Stamp => Piece.Id.ToLowerInvariant() + "/" + new FileInfo(Shape.File).Length + "/" + File.GetLastWriteTimeUtc(Shape.File).Ticks
 				+ "/" + Shape.Sole.Heel.ToString("R", CultureInfo.InvariantCulture) + "/" + Shape.Sole.Ball.ToString("R", CultureInfo.InvariantCulture)
 				+ "/" + Piece.Textures.ToLowerInvariant() + "/" + string.Join("+", Piece.Slots).ToLowerInvariant()
-				+ "/" + Piece.Layer.ToString(CultureInfo.InvariantCulture) + (Piece.Clear ? "/clear" : string.Empty) + (Piece.IsLoose ? "/loose" : string.Empty) + Dye.Describe(Piece, Dyes);
+				+ "/" + Piece.Layer.ToString(CultureInfo.InvariantCulture) + (Piece.Clear ? "/clear" : string.Empty) + (Piece.IsLoose ? "/loose" : string.Empty) + "/" + Piece.Hard.ToString("R", CultureInfo.InvariantCulture) + (Piece.IsSized ? "/sized" : string.Empty) + (Piece.IsFitted ? "/fitted" : string.Empty) + Dye.Describe(Piece, Dyes);
 		}
 	}
 }
