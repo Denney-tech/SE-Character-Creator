@@ -65,6 +65,7 @@ namespace CharacterCreator
 		readonly double[] m_lift = new double[2];   // how much higher each foot goes than the clip has it on this skeleton
 		readonly HairMotion m_hair;     // null: no long hair
 		double m_anchor;
+		double m_hang = double.NaN; // how much hanging arms are moved: none with a tool, in a seat or on a ladder; not known before the first pose
 		bool m_onLadder;         // the anchored pose is the ladder's, until it has let go
 
 		public Adapter(Rig rig)
@@ -397,6 +398,8 @@ namespace CharacterCreator
 		void SolveArms(float dt, bool handsStay, Settings s)
 		{
 			Rig r = Rig;
+			double hang = handsStay ? 0 : 1;
+			m_hang = dt > 0 && !double.IsNaN(m_hang) ? m_hang + ((hang - m_hang) * (1 - Math.Exp(-AnchorRate * dt))) : hang;
 			for (int side = 0; side < 2; side++)
 			{
 				Rig.Arm arm = r.Arms[side];
@@ -405,7 +408,7 @@ namespace CharacterCreator
 				V3 hand = Lerp(m_at0[arm.Palm], m_atRef[arm.Palm], m_anchor);
 				V3 pole = Lerp(m_at0[arm.Forearm1], m_atRef[arm.Forearm1], m_anchor);
 				M3 handR = m_worldRef[arm.Palm];
-				if (s.Contact && !handsStay)
+				if (s.Contact && m_hang > 1e-3)
 					Hang(arm, ref hand, ref pole);
 				V3 dp = V3.Zero, de = V3.Zero;
 				if (s.Contact && r.LegProfiles != null)
@@ -450,7 +453,7 @@ namespace CharacterCreator
 			{
 				V3 outward = m_worldRef[trunk] * (r.BindRw[trunk].T * new V3(Math.Sign(r.BindPw[arm.Upperarm].X), 0, 0));
 				double gap = V3.Dot(atRef - m_atRef[trunk], outward) - wideRef;
-				double share = Smooth((Away - gap) / (Away - Beside)) * Smooth((gap + Across) / (Across - Before)) * (1 - m_anchor);
+				double share = Smooth((Away - gap) / (Away - Beside)) * Smooth((gap + Across) / (Across - Before)) * (1 - m_anchor) * m_hang;
 				double move = wide + Math.Max(gap, MinRoom) - V3.Dot(at - m_at0[trunk], outward);
 				return outward * (share * Math.Min(MaxHang, Math.Max(-MaxHang, move)));
 			}

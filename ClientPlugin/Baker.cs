@@ -354,9 +354,9 @@ namespace CharacterCreator
 				if (boots && worn.Count > 0)
 					Garments.Tuck(worn, Garments.Outside(faces, skin, at, CoverReach), at, TuckRoom, CoverReach);
 				worn.AddRange(faces);
-				hidden.UnionWith(Garments.Against(straps, faces, at, BaseReach, 0));
 				if (!c.Worn.Piece.Clear)
 				{
+					hidden.UnionWith(Garments.Against(straps, faces, at, BaseReach, 0));
 					if (topped && c.Worn.Piece.Takes("Top") && !HidesFront(bra, faces, Garments.Against(bra, faces, at, BraReach, 0), at))
 						return PutOn(clothes, kit, moves, hips, neck, arm, parts, source, bare, at, braStays: true);
 					var covered = new HashSet<int>();
