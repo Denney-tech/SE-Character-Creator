@@ -74,6 +74,18 @@ namespace CharacterCreator
 
 		public int Points => m_at.Length;
 
+		/// <summary>The height of its lowest point, as it was made.</summary>
+		public float Lowest
+		{
+			get
+			{
+				float low = float.MaxValue;
+				foreach (Vector3 p in m_at)
+					low = Math.Min(low, p.Y);
+				return low;
+			}
+		}
+
 		/// <summary>The piece in a file, read on first use. hard and sized: see Clothes.Piece.</summary>
 		public static Cloth Load(string path, float hard = 0, bool sized = false)
 		{

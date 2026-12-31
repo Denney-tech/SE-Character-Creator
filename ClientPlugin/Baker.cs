@@ -33,7 +33,8 @@ namespace CharacterCreator
 		const float OpeningMargin = 0.02f;  // m: the same for a foot in a shoe
 		const float SeatTop = 0.06f;        // m above the hips' joint: what a body sits on reaches up to here
 		const float TuckRoom = 0.003f;      // m between a boot and what is tucked into it
-		const float ClothMargin = 0.015f;   // m: the same for clothes beneath, which are often seen at an edge anyway
+		const float ClothMargin = 0.05f;    // m: the same for clothes beneath: a hem lifts off a waistband when arms go up
+		const float LooseMargin = 0.015f;   // m: a dress doesn't show there, and comes through a coat
 		const float BaseReach = 0.05f;      // m: the same for underwear, which clothes may lie into, as it is as good as skin
 		const float BaseMargin = 0.01f;
 		const float WrapMargin = 0.02f;     // m: the same for the skin beneath underwear, which is close to it all over
@@ -43,6 +44,10 @@ namespace CharacterCreator
 		const float BraUnder = 0.1f;        // the same lower down, where it is seen from below
 		const float StrapsAbove = 0.09f;    // m over its foremost point
 		const float BraReach = 0.15f;       // m: loose tops hang that far from it
+		const float ShortsEnd = 0.6f;       // of the hips' height: trousers that end above it are open at the legs
+		const float SinkMost = 0.006f;      // m the skin beneath clothes goes in, so that it doesn't come out of them where a limb bends ...
+		const float SinkOver = 0.03f;       // ... all of it this far from where it can be seen
+		const float ShortsMargin = 0.1f;    // m from their edges: how far up a leg can be seen into them
 		const float BaseCovered = 0.8f;     // underwear that is covered this far goes whole: only its straps and hems would show
 
 		/// <summary>
@@ -341,15 +346,18 @@ namespace CharacterCreator
 			}
 			var beneath = new HashSet<int>();       // underwear with a piece over it, edges and all
 			var outer = new List<int>(underwear);
+			var sunk = new Dictionary<int, float>();        // skin beneath clothes that stays, and how far it goes in
 			outer.AddRange(cups);
 			foreach (Dressed c in clothes)
 			{
 				if (c.Worn.Piece.IsUnderwear)
 					continue;
 				bool shoes = c.Worn.Piece.Takes(Clothes.Boots);
+				bool shorts = IsShort(c, hips);
+				bool open = c.Worn.Piece.IsLoose || shorts;     // who climbs or sits can be seen in under
 				bool plates = c.Worn.Piece.Takes("Armour");       // hard, with room for what is beneath
 				bool boots = c.Worn.Piece.Slots.Length == 1 && c.Worn.Piece.Slots[0] == Clothes.Boots;     // not armour that has some
-				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, plates && !c.Worn.Piece.Clear ? none : cups, boots ? none : c.Worn.Piece.IsLoose ? new List<int>(outer.Concat(under)) : under, c.Worn.Piece.IsLoose ? hips : (float?)null, plates ? null : chest, shoes, c.Worn.Piece.IsFitted);
+				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, plates && !c.Worn.Piece.Clear ? none : cups, boots ? none : open ? new List<int>(outer.Concat(under)) : under, c.Worn.Piece.IsLoose ? hips : (float?)null, plates ? null : chest, shoes, c.Worn.Piece.IsFitted);
 				List<int> faces = c.Cloth.Faces(c.First);
 				if (boots && worn.Count > 0)
 					Garments.Tuck(worn, Garments.Outside(faces, skin, at, CoverReach), at, TuckRoom, CoverReach);
@@ -360,12 +368,24 @@ namespace CharacterCreator
 					if (topped && c.Worn.Piece.Takes("Top") && !HidesFront(bra, faces, Garments.Against(bra, faces, at, BraReach, 0), at))
 						return PutOn(clothes, kit, moves, hips, neck, arm, parts, source, bare, at, braStays: true);
 					var covered = new HashSet<int>();
-					covered.UnionWith(Garments.Covered(skin, faces, at, CoverReach, CoverMargin));
+					float margin = shorts ? ShortsMargin : CoverMargin;
+					foreach (KeyValuePair<int, float> p in Sight.Inside(skin, faces, at, margin))
+					{
+						if (p.Value >= margin)
+							covered.Add(p.Key);
+						if (!shoes && !(c.Worn.Piece.IsLoose && at[p.Key].Y < hips + SeatTop))
+						{
+							sunk.TryGetValue(p.Key, out float deep);
+							sunk[p.Key] = Math.Max(deep, SinkMost * Math.Min(1, p.Value / SinkOver));
+						}
+					}
+					if (!shorts)
+						covered.UnionWith(Garments.Covered(skin, faces, at, CoverReach, CoverMargin));
 					if (shoes)
 						covered.UnionWith(Garments.Covered(feet, c.Cloth.Uppers(c.First), at, CoverReach, OpeningMargin, bothSides: true, through: CoverReach));
 					covered.UnionWith(Garments.Against(underwear, faces, at, BaseReach, BaseMargin));
 					covered.UnionWith(Garments.Against(bra, faces, at, BaseReach, CoverMargin));
-					if (!c.Worn.Piece.IsLoose) // a skirt can be seen in under
+					if (!open)
 						beneath.UnionWith(Garments.Against(underwear, faces, at, BaseReach, 0));
 					foreach (Dressed inner in clothes)
 					{
@@ -374,9 +394,11 @@ namespace CharacterCreator
 						if (inner.Worn.Piece.IsUnderwear)
 							continue;
 						List<int> cloth = inner.Cloth.Faces(inner.First);
-						HashSet<int> gone = Garments.Covered(cloth, faces, at, CoverReach, ClothMargin, bothSides: true);
+						HashSet<int> gone = Garments.Covered(cloth, faces, at, CoverReach, inner.Worn.Piece.IsLoose ? LooseMargin : ClothMargin, bothSides: true);
 						(inner.Worn.Piece.IsLoose ? hidden : covered).UnionWith(gone);      // a dress under a coat goes with it, trousers don't
 					}
+					if (shorts)
+						covered.ExceptWith(underwear);
 					if (c.Worn.Piece.IsLoose)
 						covered.RemoveWhere(s => at[s].Y < hips + SeatTop);
 					hidden.UnionWith(covered);
@@ -399,6 +421,7 @@ namespace CharacterCreator
 				if (!hidden.IsSupersetOf(faces))
 					hidden.UnionWith(Garments.Covered(skin, faces, at, CoverReach, WrapMargin));
 			}
+			Garments.Sink(skin, sunk, at);
 			return hidden;
 
 			// the chest of these faces, for cloth to lie over; a man's needs none
@@ -415,6 +438,9 @@ namespace CharacterCreator
 				return Drape.Over(trunk, at, MathHelper.Lerp(hips, neck, ChestLow), MathHelper.Lerp(hips, neck, ChestHigh));
 			}
 		}
+
+		/// <summary>Whether a piece is a pair of shorts: trousers that end well above the knee.</summary>
+		static bool IsShort(Dressed c, float hips) => c.Worn.Piece.Takes("Bottoms") && !c.Worn.Piece.Takes("Top") && c.Cloth.Lowest > ShortsEnd * hips;
 
 		/// <summary>Whether a top covers the foremost part of a bra and reaches below it.</summary>
 		static bool HidesFront(List<int> bra, List<int> top, HashSet<int> covered, Vector3[] at)
