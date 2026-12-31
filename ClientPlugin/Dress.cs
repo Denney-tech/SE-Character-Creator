@@ -33,6 +33,9 @@ namespace CharacterCreator
 			return suit != null ? new Dress(suit, new List<Clothes.Worn>()) : new Dress(null, clothes.On(kit, outfit.Pieces));
 		}
 
+		/// <summary>Whether there is a suit for a kit's body.</summary>
+		public static bool HasSuit(Kit kit) => SuitFile(kit) != null;
+
 		/// <summary>The game's own suit model for a kit; null when the game doesn't have it.</summary>
 		static string SuitFile(Kit kit)
 		{
