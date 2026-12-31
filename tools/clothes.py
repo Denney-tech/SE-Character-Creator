@@ -62,6 +62,7 @@ CAP = 0.008                # m between the toes and the tip of a shoe
 THIN = 0.006               # m: the least sole
 SHINY = 0.6                # how smooth metal parts are
 LEAST = 0.002              # of what a piece shows: a zone smaller than this isn't offered for it
+SOCK = 0.012               # m under a shoe's opening that its sock ends
 LARGEST = 1024             # px; see tools/textures.py
 FIELDS = {"normal": "normalmapTexture", "ao": "aomapTexture"}
 
@@ -189,6 +190,8 @@ def piece(item, clothes, ground):
     f = faces[:, :, 0]
     faces = faces[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
     faces = one_way(at[first], faces)
+    if "Boots" in slots:
+        at[first], faces = short_socks(at[first], faces)
     kept, again = np.unique(faces[:, :, 0], return_inverse=True)
     faces = np.stack([again.reshape(-1, 3), faces[:, :, 1]], 2)
     if "Boots" in slots:
@@ -258,10 +261,52 @@ def level(at):
         parts_y = [at[low & (along >= p) & (along < q), 1] for p, q in parts]
         ground = min([np.percentile(y, 3) for y in parts_y] + [-THIN])
         under = np.array([max(y.min(), ground) for y in parts_y])
+        bottom = np.interp(along, parts.mean(1), under)     # all of the way there, less of it higher up; always under UPPER
         tilt = np.interp(along, parts.mean(1), ground - under)
-        at[low, 1] += (tilt * np.clip((UPPER - at[:, 1]) / UPPER, 0, 1))[low]
+        at[low, 1] += (tilt * np.clip((UPPER - at[:, 1]) / np.maximum(UPPER - bottom, 1e-9), 0, 1))[low]
         at[low, 1] = np.maximum(at[low, 1], ground)
     return at
+
+
+def short_socks(at, faces):
+    """Socks that end just under the opening of their shoe: it is stiff and can't give way to them, and nobody sees the rest. Gives back
+    the points and the faces that are left."""
+    at = at.copy()
+    joined = extras.pieces(faces, len(at))
+    keep = np.ones(len(faces), bool)
+    tri = faces[:, :, 0]
+    for side in (1, -1):
+        mine = at[tri].mean(1)[:, 0] * side > 0
+        parts = np.unique(joined[tri[mine, 0]])
+        low = {p: at[tri[mine & (joined[tri[:, 0]] == p)]][:, :, 1].min() for p in parts}
+        shoe = min(low, key=low.get)
+        of_shoe = mine & (joined[tri[:, 0]] == shoe)
+        t = tri[of_shoe]
+        e, times = np.unique(np.sort(np.concatenate([t[:, :2], t[:, 1:], t[:, [2, 0]]]), 1), axis=0, return_counts=True)
+        rim = at[np.unique(e[times == 1])]
+        if len(rim) < 3:
+            continue
+        middle = rim.mean(0)
+        way = np.arctan2(rim[:, 0] - middle[0], rim[:, 2] - middle[2])
+        order = np.argsort(way)
+        others = mine & np.isin(joined[tri[:, 0]], [q for q in parts if at[joined == q, 1].max() > rim[:, 1].max() + 0.03])      # not laces or buckles
+        if not others.any() or (others & of_shoe).any():
+            continue
+        sock = np.unique(tri[others])
+        end = np.interp(np.arctan2(at[sock, 0] - middle[0], at[sock, 2] - middle[2]), way[order], rim[order, 1], period=2 * np.pi) - SOCK
+        deep = np.zeros(len(at))
+        deep[sock] = end - at[sock, 1]
+        keep[others] = (deep[tri[others]] < 0).any(1)
+        t = tri[others & keep]
+        to, much = np.zeros((len(at), 3)), np.zeros(len(at))
+        for a, b in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)):       # up along the edges that cross the end
+            i, j = t[:, a], t[:, b]
+            cross = (deep[i] > 0) & (deep[j] < 0)
+            i, j = i[cross], j[cross]
+            np.add.at(to, i, at[i] + (deep[i] / (deep[i] - deep[j]))[:, None] * (at[j] - at[i]))
+            np.add.at(much, i, 1)
+        at[much > 0] = to[much > 0] / much[much > 0][:, None]
+    return at, faces[keep]
 
 
 def one_way(at, faces):
