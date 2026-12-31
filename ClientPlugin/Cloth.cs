@@ -31,10 +31,12 @@ namespace CharacterCreator
 		const float Kept = 0.006f;          // m: a piece further off than this may come nearer: its ties alone keep the rest of its thickness
 		const float Reach = 0.05f;          // m: skin further away has nothing to do with a piece
 		const float Apart = 0.003f;         // m between two pieces worn over each other
-		const float Never = -1f;            // m: a room no point lacks
 		const float SoleGives = 0.04f;      // m: from the ground up to here a shoe comes to follow the foot's height
-		const float SoleTop = 0.025f;       // m: an edge below this is the sole's, not the opening's
-		const float OpeningWidth = 0.025f;  // m: ... further than this from its opening
+		const float SockFrom = 0.02f;       // m: a sock starts in its shoe, between this and the ankle ...
+		const float SockTo = 0.12f;         // m: ... and ends on the leg, over this ...
+		const float SockTop = 0.35f;        // m: ... and under this
+		const float OpeningWidth = 0.02f;   // m: ... further than this from its opening ...
+		const float OpeningFade = 0.025f;   // ... and by this much more it is as stiff as it gets
 		const float UnderReach = 0.025f;    // m: a piece worn beneath, further away than this, is not in the way
 		const float Small = 0.05f;          // m: a part of a piece up to this size is hard
 		const float LayerWidth = 0.012f;    // m: points of a piece this near, and further apart in height than LayerApart, are in two layers of it
@@ -167,18 +169,18 @@ namespace CharacterCreator
 			chest?.Lay(laid.Sheets, at, first, i => 1 - ArmShare(i), i => laid.Off[i], i => laid.Under[i], hips != null);
 			skin = laid.Skin;
 			List<int> faces = m_faces.ConvertAll(i => first + i);
-			Garments.KeepOff(faces, skin, at, Room, Reach, twins: Twins);
+			Garments.KeepOff(faces, skin, at, Room, Reach, twins: Twins, gives: Gives);
 			if (bra.Count > 0)
-				Garments.KeepOff(faces, bra, at, p => Apart + laid.Depth[p - first], UnderReach, twins: Twins);
+				Garments.KeepOff(faces, bra, at, p => Apart + laid.Depth[p - first], UnderReach, twins: Twins, gives: Gives);
 			if (under.Count > 0)
-				Garments.KeepOff(faces, under, at, p => Apart + laid.Depth[p - first], UnderReach, ends: true, twins: Twins);
-			Stack(laid.Sheets, at, first, skin, laid.Stiff);
+				Garments.KeepOff(faces, under, at, p => Apart + laid.Depth[p - first], UnderReach, ends: true, twins: Twins, gives: Gives);
+			Stack(laid.Sheets, at, first, skin, laid.Gives);
 			Carry(laid.At, at, first);
+
+			float Gives(int p) => laid.Gives[p - first];
 
 			float Room(int p)
 			{
-				if (laid.Stiff[p - first])
-					return Never;
 				if (hips == null)
 					return laid.Room[p - first];
 				float past = Math.Max(at[p].Y - hips.Value - HipAbove, hips.Value - HipBelow - at[p].Y);
@@ -189,16 +191,42 @@ namespace CharacterCreator
 		}
 
 		/// <summary>Keeps each sheet off those beneath it, but for the points of a stiff shoe, whose parts were made for each other.</summary>
-		static void Stack(List<List<int>> sheets, Vector3[] at, int first, List<int> skin, bool[] stiff)
+		static void Stack(List<List<int>> sheets, Vector3[] at, int first, List<int> skin, float[] gives)
 		{
 			var beneath = new List<int>();
 			for (int i = 0; i < sheets.Count; i++)
 			{
 				List<int> faces = sheets[i].ConvertAll(p => first + p);
 				if (i > 0)
-					Garments.KeepOff(faces, beneath, at, p => stiff[p - first] ? Never : SheetsApart, UnderReach, ends: true);
+					Garments.KeepOff(faces, beneath, at, p => SheetsApart, UnderReach, ends: true, gives: p => gives[p - first]);
 				if (i + 1 < sheets.Count)
 					beneath.AddRange(Garments.Outside(faces, skin, at, Reach));
+			}
+			if (Array.TrueForAll(gives, g => g >= 1))
+				return;
+
+			// Where a shoe is stiff the sock in it gives way.
+			List<bool> isSock = sheets.ConvertAll(s =>
+			{
+				float low = float.MaxValue;
+				float high = float.MinValue;
+				foreach (int p in s)
+				{
+					low = Math.Min(low, at[first + p].Y);
+					high = Math.Max(high, at[first + p].Y);
+				}
+				return low > SockFrom && low < Ankle && high > SockTo && high < SockTop;
+			});
+			var over = new List<int>();
+			for (int i = 0; i < sheets.Count; i++)
+			{
+				if (!isSock[i])
+					over.AddRange(Garments.Outside(sheets[i].ConvertAll(p => first + p), skin, at, Reach));
+			}
+			for (int i = 0; i < sheets.Count; i++)
+			{
+				if (isSock[i])
+					Garments.Tuck(sheets[i].ConvertAll(p => first + p), over, at, SheetsApart, UnderReach);
 			}
 		}
 
@@ -363,11 +391,11 @@ namespace CharacterCreator
 				height[i] = float.NaN;
 			Garments.Heights(faces, skin, both, Reach, (p, h) => height[p - first] = h);
 			List<List<int>> sheets = InOrder(height);
-			bool[] stiff = shoes ? Stiff() : new bool[m_at.Length];
-			Garments.KeepOff(faces, skin, both, p => stiff[p - first] ? Never : Least, Reach);
-			Stack(sheets, both, first, skin, stiff);
+			float[] gives = shoes ? Softness() : Array.ConvertAll(m_at, p => 1f);
+			Garments.KeepOff(faces, skin, both, p => Least, Reach, gives: p => gives[p - first]);
+			Stack(sheets, both, first, skin, gives);
 			Carry(m_at, both, first);
-			var laid = new Laid { At = new Vector3[m_at.Length], Room = new float[m_at.Length], Skin = skin, Sheets = sheets, Stiff = stiff };
+			var laid = new Laid { At = new Vector3[m_at.Length], Room = new float[m_at.Length], Skin = skin, Sheets = sheets, Gives = gives };
 			Array.Copy(both, first, laid.At, 0, laid.At.Length);
 			Garments.Heights(faces, skin, both, Reach, (p, h) => height[p - first] = Math.Max(h, Least));
 			laid.Off = Array.ConvertAll(height, h => float.IsNaN(h) ? Reach : h);
@@ -399,21 +427,62 @@ namespace CharacterCreator
 			return both;
 		}
 
-		/// <summary>Which points of a shoe are at the foot and not near its opening.</summary>
-		bool[] Stiff()
+		/// <summary>The edge of each shoe's upper that lies highest: the others are seams, to the sole or between its parts.</summary>
+		List<int> Opening(List<int> uppers)
 		{
-			HashSet<int> rim = Drape.Rim(Uppers(), 1);
-			rim.RemoveWhere(r => m_at[r].Y < SoleTop);
+			var beside = new Dictionary<int, List<int>>();
+			foreach (KeyValuePair<long, int> s in Drape.Sides(uppers))
+			{
+				if (s.Value != 1)
+					continue;
+				Join((int)(s.Key >> 32), (int)s.Key);
+				Join((int)s.Key, (int)(s.Key >> 32));
+			}
+			var highest = new[] { float.MinValue, float.MinValue };
+			var found = new[] { new List<int>(), new List<int>() };
+			var done = new HashSet<int>();
+			foreach (int start in beside.Keys)
+			{
+				if (!done.Add(start))
+					continue;
+				var edge = new List<int> { start };
+				float sum = 0;
+				for (int k = 0; k < edge.Count; k++)
+				{
+					sum += m_at[edge[k]].Y;
+					foreach (int o in beside[edge[k]])
+					{
+						if (done.Add(o))
+							edge.Add(o);
+					}
+				}
+				int side = m_at[start].X > 0 ? 1 : 0;
+				if (sum / edge.Count <= highest[side])
+					continue;
+				highest[side] = sum / edge.Count;
+				found[side] = edge;
+			}
+			found[0].AddRange(found[1]);
+			return found[0];
+
+			void Join(int a, int b)
+			{
+				if (!beside.TryGetValue(a, out List<int> to))
+					beside.Add(a, to = new List<int>());
+				to.Add(b);
+			}
+		}
+
+		/// <summary>How soft each point of a shoe is: 1 at its opening and above the ankle, 0 round the foot, and between them something in between.</summary>
+		float[] Softness()
+		{
+			List<int> rim = Opening(Uppers());
 			return Array.ConvertAll(m_at, p =>
 			{
-				if (p.Y > Ankle)
-					return false;
+				float near = float.MaxValue;
 				foreach (int r in rim)
-				{
-					if ((m_at[r] - p).LengthSquared() < OpeningWidth * OpeningWidth)
-						return false;
-				}
-				return true;
+					near = Math.Min(near, (m_at[r] - p).LengthSquared());
+				return MathHelper.Clamp(Math.Max((p.Y - Ankle) / OpeningFade, (OpeningWidth - (float)Math.Sqrt(near)) / OpeningFade) + 1, 0, 1);
 			});
 		}
 
@@ -490,7 +559,7 @@ namespace CharacterCreator
 		{
 			public Vector3[] At;
 			public float[] Off;         // how far off the skin each point is
-			public bool[] Stiff;        // what the skin doesn't push
+			public float[] Gives;       // how far the skin can push each point, 0 to 1
 			public float[] Room;        // the least distance each point keeps to the skin
 			public float[] Depth;       // how far each lies above the lowest of the piece near it ...
 			public float[] Under;       // ... and below the highest ...
