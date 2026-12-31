@@ -280,6 +280,24 @@ namespace CharacterCreator
 			}
 		}
 
+		/// <summary>The bones of the game's own body of a sex, on which its clips were made.</summary>
+		internal static MyModelBone[] BaseBones(string whose)
+		{
+			lock (s_lock)
+			{
+				if (!s_baseBones.TryGetValue(whose, out MyModelBone[] bones))
+				{
+					MyModel m = MyModels.GetModelOnlyAnimationData(s_baseModels[whose]);
+					if (m != null && m.Bones == null)
+						m.LoadAnimationData(true);
+					bones = m?.Bones;
+					if (bones != null)
+						s_baseBones.Add(whose, bones);
+				}
+				return bones;
+			}
+		}
+
 		/// <summary>The floor under the heel and the ball of a standing foot, seen from its ankle, in its bone's frame.</summary>
 		static V3[] SoleOf(M3 foot, V3 ankle, V3 ball) => new[]
 		{
@@ -295,23 +313,6 @@ namespace CharacterCreator
 			for (int p = b.Parent; p >= 0; p = baseBones[p].Parent)
 				m *= baseBones[p].Transform;
 			return V3.From(m.Translation);
-		}
-
-		static MyModelBone[] BaseBones(string whose)
-		{
-			lock (s_lock)
-			{
-				if (!s_baseBones.TryGetValue(whose, out MyModelBone[] bones))
-				{
-					MyModel m = MyModels.GetModelOnlyAnimationData(s_baseModels[whose]);
-					if (m != null && m.Bones == null)
-						m.LoadAnimationData(true);
-					bones = m?.Bones;
-					if (bones != null)
-						s_baseBones.Add(whose, bones);
-				}
-				return bones;
-			}
 		}
 
 		int Need(string name)
