@@ -69,7 +69,18 @@ namespace CharacterCreator
 			Outfit outfit = Appearance.Load().Outfit(kit.Name)?.Copy() ?? new Outfit();
 			bool locker = AtLocker();
 			page.Controls.Add(new MyGuiControlLabel(s_corner, text: "What you wear", font: "White"));
-			var rows = new OutfitRows(kit, outfit, locker, () => Keep(kit, outfit));
+			Outfit kept = outfit.Copy();
+			OutfitRows rows = null;
+			rows = new OutfitRows(kit, outfit, locker, () =>
+			{
+				if (Keep(kit, outfit))
+				{
+					kept.Take(outfit);
+					return;
+				}
+				outfit.Take(kept);
+				rows.Show();
+			});
 			rows.AddTo(page.Controls, s_corner + new Vector2(0, 0.025f), 0.42f);
 			page.Controls.Add(new MyGuiControlLabel(
 				s_corner + new Vector2(0, 0.035f + rows.Height),
@@ -81,19 +92,20 @@ namespace CharacterCreator
 		static bool AtLocker() =>
 			MyGuiScreenTerminal.InteractedEntity is MyCubeBlock block && (block.BlockDefinition?.Id.SubtypeName.IndexOf("Locker", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0;
 
-		/// <summary>Read again first, as another screen may have saved since.</summary>
-		static void Keep(Kit kit, Outfit outfit)
+		/// <summary>Saves the outfit; false when that failed. Read again first, as another screen may have saved since.</summary>
+		static bool Keep(Kit kit, Outfit outfit)
 		{
 			try
 			{
 				Appearance appearance = Appearance.Load();
 				appearance.SetOutfit(kit.Name, outfit);
-				CharacterPanel.Store(appearance, Title);
+				return CharacterPanel.Store(appearance, Title);
 			}
 			catch (Exception e)
 			{
 				MyLog.Default.WriteLine("CharacterCreator: could not change the clothes: " + e);
 				CharacterPanel.Tell(Title, "Your clothes could not be changed:\n" + e.Message);
+				return false;
 			}
 		}
 	}

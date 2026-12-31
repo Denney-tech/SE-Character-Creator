@@ -197,8 +197,16 @@ namespace CharacterCreator
 			s_wantedValues = shaping ? s_preview : Appearance.Over(s_preset, s_appearance.Body(s_kit.Name));
 			Outfit outfit = shaping ? null : s_wantedIsPreview ? s_previewOutfit : s_appearance.Outfit(s_kit.Name);
 			s_wantedDress = Dress.For(s_kit, Bodies.ClothesFor(s_kit), outfit);
-			s_wanted = Bodies.PathFor(s_kit, s_wantedValues, s_wantedDress);
-			if (s_failed.Contains(s_wanted) && !s_wantedDress.IsBare)
+			try
+			{
+				s_wanted = Bodies.PathFor(s_kit, s_wantedValues, s_wantedDress);
+			}
+			catch (Exception e) when (!s_wantedDress.IsBare)
+			{
+				s_wanted = null;
+				MyLog.Default.WriteLine("CharacterCreator: could not dress your character, it goes without what you chose: " + e);
+			}
+			if (s_wanted == null || (s_failed.Contains(s_wanted) && !s_wantedDress.IsBare))
 			{
 				s_wantedDress = Dress.None;
 				s_wanted = Bodies.PathFor(s_kit, s_wantedValues, s_wantedDress);
