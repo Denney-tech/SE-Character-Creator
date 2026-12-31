@@ -25,6 +25,7 @@ namespace CharacterCreator
 		const float BootRoom = 0.05f;       // m: how much longer than the bare foot a boot is
 		const float Hard = 0.20f;           // m: a piece on the cloth up to this size is hard ...
 		const float HardPlate = 0.36f;      // ... or up to this one, if it is no long and narrow strap
+		const float OneLimb = 0.9f;         // a piece the game moves so much with one limb is hard
 		const float LegStrap = 0.125f;      // m: a piece on a leg that is thicker than this goes round it
 		const float Joined = 0.3f;          // hard pieces are one thing if this much of the smaller's room is in the larger's ...
 		const float JoinedRoom = 0.01f;     // ... each taken larger by this (m)
@@ -108,8 +109,7 @@ namespace CharacterCreator
 			m_faces = new List<int>[m_parts.Count];
 			for (int i = 0; i < m_faces.Length; i++)
 				m_faces[i] = m_parts[i].m_indices.ConvertAll(k => m_source[k]);
-			Find();
-			Stiffen();
+			Stiffen(Find());
 		}
 
 		/// <summary>The suit in a model file of the game's, read on first use.</summary>
@@ -374,6 +374,8 @@ namespace CharacterCreator
 			return side;
 		}
 
+		static string LimbOf(string bone) => bone.Contains("Forearm") ? bone.Substring(0, bone.Length - 1) : bone;
+
 		static int Limb(string bone)
 		{
 			const string rig = "SE_Rig";
@@ -551,8 +553,8 @@ namespace CharacterCreator
 
 		int[] Sides() => Sides(m_tags, m_source, m_at.Length);
 
-		/// <summary>Finds the hard pieces. Those that sit in one another (a thruster, its nozzles and the plate it is on) are one thing.</summary>
-		void Find()
+		/// <summary>Finds the hard pieces, and returns each. Those that sit in one another (a thruster, its nozzles and the plate it is on) are one thing.</summary>
+		List<List<int>> Find()
 		{
 			var pack = new List<int>();
 			var pieces = new List<List<int>>();
@@ -563,7 +565,7 @@ namespace CharacterCreator
 				if (name == Pack)
 					pack.AddRange(m_faces[i]);
 				else if (name == Gear || Cloth.ContainsKey(name))
-					pieces.AddRange(Pieces(m_faces[i]).FindAll(p => IsHard(p, side) && !IsOfHelmet(name, p)));
+					pieces.AddRange(Pieces(m_faces[i]).FindAll(p => IsHard(p, side) && !IsOfHelmet(name, p) && (name == Gear || IsOnOneLimb(p))));
 			}
 			if (pack.Count > 0)
 				m_things.Add(new Thing(pack, m_at));
@@ -571,6 +573,16 @@ namespace CharacterCreator
 				m_things.Add(new Thing(faces, m_at));
 			foreach (Thing t in m_things)
 				m_onThings.UnionWith(t.Points);
+			if (pack.Count > 0)
+				pieces.Add(pack);
+			return pieces;
+		}
+
+		/// <summary>Whether the game itself moves a piece as something hard. Gloves and sleeves are no larger than some plates, but bend.</summary>
+		bool IsOnOneLimb(List<int> piece)
+		{
+			MovedBy(new HashSet<int>(piece), out _, out float share);
+			return share >= OneLimb;
 		}
 
 		/// <summary>Whether a piece can't bend. What can is long (harness, belt) or goes round a leg.</summary>
@@ -588,49 +600,84 @@ namespace CharacterCreator
 		/// <summary>Whether a piece of a cloth material belongs to the helmet.</summary>
 		bool IsOfHelmet(string name, List<int> piece) => name != Gear && (Lowest(m_at, piece) > HelmetBits || (Lowest(m_at, piece) > 1.5f && name == "Cloth"));
 
-		/// <summary>Has every hard thing move with the same bones all over, so that no pose bends it.</summary>
-		void Stiffen()
+		/// <summary>
+		/// The bones the game moves a piece with, and how much each. main: the share of the limb that moves it most: the forearm's bones
+		/// are one limb, which only twist.
+		/// </summary>
+		Dictionary<int, float> MovedBy(HashSet<int> points, out string main, out float share)
 		{
-			var of = new Dictionary<int, int>();
-			for (int t = 0; t < m_things.Count; t++)
-			{
-				foreach (int p in m_things[t].Points)
-					of[p] = t;
-			}
+			List<int> skeleton = Skeleton(m_tags);
 			var indices = (Vector4I[])m_tags["BlendIndices"];
 			var weights = (Vector4[])m_tags["BlendWeights"];
-			var sums = m_things.ConvertAll(t => new Dictionary<int, float>());
+			var sums = new Dictionary<int, float>();
+			var limbs = new Dictionary<string, float>();
+			float all = 0;
 			for (int v = 0; v < m_source.Length; v++)
 			{
-				if (!of.TryGetValue(m_source[v], out int t))
+				if (!points.Contains(m_source[v]))
 					continue;
 				for (int k = 0; k < 4; k++)
 				{
-					sums[t].TryGetValue(indices[v][k], out float sum);
-					sums[t][indices[v][k]] = sum + Math.Max(0, weights[v][k]);
+					float w = weights[v][k];
+					if (w <= 0)
+						continue;
+					int b = indices[v][k];
+					string limb = LimbOf(m_bones[skeleton == null ? b : skeleton[b]]);
+					sums.TryGetValue(b, out float sum);
+					sums[b] = sum + w;
+					limbs.TryGetValue(limb, out sum);
+					limbs[limb] = sum + w;
+					all += w;
 				}
 			}
-			var bones = new Vector4I[sums.Count];
-			var shares = new Vector4[sums.Count];
-			for (int t = 0; t < sums.Count; t++)
+			main = null;
+			share = 0;
+			foreach (KeyValuePair<string, float> l in limbs)
 			{
-				var most = new List<KeyValuePair<int, float>>(sums[t]);
-				most.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : a.Key.CompareTo(b.Key));
+				if (l.Value / all <= share)
+					continue;
+				main = l.Key;
+				share = l.Value / all;
+			}
+			return sums;
+		}
+
+		/// <summary>
+		/// Has every hard piece the game moves with one limb move with that alone, the same all over, so that no pose bends it. The others
+		/// (a pouch between hip and thigh) go on moving as in the game: with the cloth they lie on.
+		/// </summary>
+		void Stiffen(List<List<int>> pieces)
+		{
+			List<int> skeleton = Skeleton(m_tags);
+			var indices = (Vector4I[])m_tags["BlendIndices"];
+			var weights = (Vector4[])m_tags["BlendWeights"];
+			var bones = new Dictionary<int, KeyValuePair<Vector4I, Vector4>>();     // by point
+			foreach (List<int> piece in pieces)
+			{
+				var points = new HashSet<int>(piece);
+				var most = new List<KeyValuePair<int, float>>(MovedBy(points, out string main, out float share));
+				if (share < OneLimb)
+					continue;
+				most.RemoveAll(m => LimbOf(m_bones[skeleton == null ? m.Key : skeleton[m.Key]]) != main);
 				float all = 0;
-				for (int k = 0; k < 4 && k < most.Count; k++)
-					all += most[k].Value;
-				for (int k = 0; k < 4 && k < most.Count && all > 0; k++)
+				foreach (KeyValuePair<int, float> m in most)
+					all += m.Value;
+				Vector4I bone = default;
+				Vector4 with = default;
+				for (int k = 0; k < most.Count; k++)
 				{
-					bones[t][k] = most[k].Key;
-					shares[t][k] = most[k].Value / all;
+					bone[k] = most[k].Key;
+					with[k] = most[k].Value / all;
 				}
+				foreach (int p in points)
+					bones[p] = new KeyValuePair<Vector4I, Vector4>(bone, with);
 			}
 			for (int v = 0; v < m_source.Length; v++)
 			{
-				if (!of.TryGetValue(m_source[v], out int t))
+				if (!bones.TryGetValue(m_source[v], out KeyValuePair<Vector4I, Vector4> b))
 					continue;
-				indices[v] = bones[t];
-				weights[v] = shares[t];
+				indices[v] = b.Key;
+				weights[v] = b.Value;
 			}
 		}
 
