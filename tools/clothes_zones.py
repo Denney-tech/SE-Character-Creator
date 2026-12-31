@@ -63,7 +63,7 @@ ZONES = {
                                                ((0.52, 0.13, 1, 0.30), "straps")]),
     "rehmanpolanski_viking_pants": plain("Leather", LEATHER),
     "rehmanpolanski_viking_tunic": ({"mail": ("Mail", METAL), "main": ("Leather", LEATHER), "cloth": ("Sleeves", CLOTH), "belt": ("Belt", LEATHER)},
-                                    [(ALL, "main"), ((0.12, 0.165, 0.355, 0.455), "mail"), ((0.55, 0.165, 0.84, 0.455), "mail"), ((0, 0.71, 0.545, 1), "cloth"), ((0.545, 0.78, 1, 1), "belt")]),
+                                    [(ALL, "main"), ((0.12, 0.165, 0.355, 0.455), "mail"), ((0.55, 0.165, 0.84, 0.455), "mail"), ((0, 0.71, 0.545, 1), "cloth"), ((0.857, 0.17, 1, 0.70), "belt"), ((0.545, 0.78, 1, 1), None)]),
     "shoes01_gloss0.5": ({"main": ("Leather", LEATHER), "socks": ("Socks", CLOTH)},
                          [(((0.06, 0.63), (0.10, 0.48), (0.25, 0.39), (0.42, 0.37), (0.62, 0.385), (0.80, 0.42), (0.93, 0.50), (0.79, 0.64), (0.93, 0.78), (0.80, 0.85), (0.62, 0.88),
                             (0.42, 0.90), (0.25, 0.87), (0.10, 0.78)), "main"), ((0.825, 0, 1, 0.27), "socks")]),
@@ -83,7 +83,7 @@ ZONES = {
     "toigo_long_full_skirt": ({"main": ("Ground", CLOTH), "flowers": ("Flowers", CLOTH)},
                               [(ALL, [("main", (29, 28, 28)), ("flowers", (50, 66, 66)), ("flowers", (78, 92, 92)), ("flowers", (112, 119, 121)), ("flowers", (145, 150, 148))])]),
     "toigo_shift_dress": plain("Cloth"),
-    "toigo_tiered_mini_skirt": ({"main": ("Cloth", CLOTH), "lace": ("Lace", CLOTH)}, [(ALL, "main"), ((0, 0, 0.745, 0.36), "lace")]),
+    "toigo_tiered_mini_skirt": plain("Cloth"),
     "toigo_wool_pants": plain("Wool"),
     # the Extras mod's
     "drednicolson_short_tail_camo_tee": ({"main": ("First colour", CLOTH), "second": ("Second colour", CLOTH), "third": ("Third colour", CLOTH)},
@@ -103,7 +103,7 @@ ZONES = {
     "mindfront_knitted_sweater_01": plain("Wool"),
     "mindfront_m_suit_01": ({"main": ("Suit", CLOTH), "shirt": ("Shirt", CLOTH), "tie": ("Tie", CLOTH), "buttons": ("Buttons", CLOTH)},
                             [(ALL, "main"), ((0.03, 0.32, 0.19, 0.40), "shirt"), ((0.66, 0.32, 0.825, 0.40), "shirt"), ((0.73, 0.795, 1, 1), "shirt"),
-                             ((0.34, 0.67, 0.43, 1), "tie"), ((0.35, 0.41, 0.42, 0.51), "buttons")]),
+                             (((0.356, 0.675), (0.416, 0.675), (0.414, 0.99), (0.357, 0.99)), "tie"), ((0.35, 0.41, 0.42, 0.51), "buttons")]),
     "mindfront_male_trousers_1": ({"main": ("Denim", CLOTH)}, [(ALL, "main"), ((0, 0.03, 0.25, 0.23), None), ((0.558, 0.392, 0.625, 0.430), None)]),
     "mindfront_shoes_biker_boots_female_gloss0.45": BOOTS_BIKER,
     "mindfront_shoes_biker_boots_male_gloss0.45": BOOTS_BIKER,
@@ -118,10 +118,10 @@ ZONES = {
                                     [(ALL, "main"), ((0, 0.39, 0.135, 0.505), "patch"), ((0, 0.505, 0.13, 0.67), "metal")]),
     "punkduck_running_shoes_01_gloss0.35": ({"main": ("Shoe", CLOTH), "accent": ("Laces", CLOTH)},
                                             [(ALL, "main"), ((0, 0, 0.225, 0.24), [("main", (24, 23, 18)), ("accent", (177, 170, 74))]), ((0.23, 0.135, 0.75, 0.76), None), ((0.26, 0, 1, 0.14), None)]),
-    "punkduck_winter_boots": ({"main": ("Leather", LEATHER), "lining": ("Lining", CLOTH)},
+    "punkduck_winter_boots": ({"main": ("Leather", LEATHER), "lining": ("Trim", CLOTH)},
                               [(ALL, "main"), ((0.56, 0.445, 1, 0.53), "lining"), ((0, 0.528, 1, 0.815), "lining"), ((0, 0.815, 1, 1), None)]),
-    "punkduck_winter_coat": ({"main": ("Cloth", CLOTH), "lining": ("Lining", CLOTH), "zip": ("Zip", METAL)},
-                             [(ALL, [("main", (187, 193, 205)), ("lining", (247, 239, 228))]), ((0.832, 0.245, 0.865, 0.5), "zip")]),
+    "punkduck_winter_coat": ({"main": ("Cloth", CLOTH), "lining": ("Trim", CLOTH), "zip": ("Zip", METAL)},
+                             [(ALL, [("main", (187, 193, 205)), ("main", (212, 216, 224)), ("lining", (247, 239, 228))]), ((0.832, 0.245, 0.865, 0.5), "zip")]),
 }
 
 # names and signs on the pictures, covered with what is round them: a box, and the mark's own colour, or None for all that is in the box

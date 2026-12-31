@@ -564,7 +564,7 @@ def credit(path, items, credits):
     head = "Clothes"
     with open(path, encoding="utf-8") as fh:
         text = fh.read().split("\n" + head + "\n")[0].rstrip("\n")
-    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, low crotches raised and soles made level, their pictures made smaller and cut to what shows; the coveralls are in a plain colour, and the curved seams on the jeans' back pockets are taken out.", ""]
+    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, low crotches raised and soles made level, their pictures made smaller and cut to what shows; the coveralls are in a plain colour, and the curved seams on the jeans' back pockets and makers' names are taken out.", ""]
     for i in items:
         title, author, page, licence, pack = credits[i["item"]]
         lines += ["%s: \"%s\" by %s, %s" % (i["label"], title, author, licence), "    %s" % page,

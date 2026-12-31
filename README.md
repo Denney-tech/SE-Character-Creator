@@ -29,6 +29,8 @@ that companion mod isn't released yet.
 - Clothes, chosen per slot and worn over each other, and the game's own space suit, all fitted to the body. Change clothes
   anywhere on the **Character** tab of your menu (that tab needs the small plugin Character Tab), or with the **Clothes** button on the Character screen; the suit at a
   medical room's wardrobe or a locker. Outfits can be saved by name.
+- Each part of a piece of clothing (cloth, stripes, trim, leather, buckles, armour plates) takes a colour of its own: any colour
+  for cloth, or your suit's or faction's, which it then follows; leather and metal come in a range of real tones.
 - Your body and outfit are saved on your PC and used in every world with the mod.
 - The game's own animations are adapted to each body's skeleton, so every body moves naturally, sits in seats and
   climbs ladders with one animation set.
