@@ -23,7 +23,7 @@ namespace CharacterCreator
 	public static class Baker
 	{
 		/// <summary>Bumped whenever a bake's output changes for the same inputs, so older cached models are not reused.</summary>
-		public const int BakeVersion = 12;
+		public const int BakeVersion = 13;
 
 		const string Bra = "CC_Base_WolgadeFemaleTop01";
 
