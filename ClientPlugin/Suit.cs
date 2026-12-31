@@ -160,6 +160,109 @@ namespace CharacterCreator
 			Move(bones, ChestBone, chest);
 		}
 
+		internal static float Size(Vector3[] at, HashSet<int> piece)
+		{
+			var box = BoundingBox.CreateInvalid();
+			foreach (int p in piece)
+				box.Include(at[p]);
+			return box.Size.Max();
+		}
+
+		/// <summary>The faces in groups that hang together.</summary>
+		internal static List<List<int>> Pieces(List<int> faces)
+		{
+			var parent = new Dictionary<int, int>();
+			int Root(int i)
+			{
+				if (!parent.TryGetValue(i, out _))
+					parent[i] = i;
+				while (parent[i] != i)
+					i = parent[i] = parent[parent[i]];
+				return i;
+			}
+			for (int i = 0; i + 2 < faces.Count; i += 3)
+			{
+				parent[Root(faces[i])] = Root(faces[i + 1]);
+				parent[Root(faces[i + 1])] = Root(faces[i + 2]);
+			}
+			var groups = new Dictionary<int, List<int>>();
+			for (int i = 0; i + 2 < faces.Count; i += 3)
+			{
+				int r = Root(faces[i]);
+				if (!groups.TryGetValue(r, out List<int> g))
+					groups.Add(r, g = new List<int>());
+				g.Add(faces[i]);
+				g.Add(faces[i + 1]);
+				g.Add(faces[i + 2]);
+			}
+			return new List<List<int>>(groups.Values);
+		}
+
+		/// <summary>
+		/// The turn, move and size change that best takes the points from to the points to (B. Horn, Closed-form solution of
+		/// absolute orientation using unit quaternions, 1987), the size within limits.
+		/// </summary>
+		internal static Matrix Similar(Vector3[] from, Vector3[] to, float[] share, float smallest, float largest)
+		{
+			Vector3 a = Vector3.Zero, b = Vector3.Zero;
+			float all = 0;
+			for (int i = 0; i < from.Length; i++)
+			{
+				a += share[i] * from[i];
+				b += share[i] * to[i];
+				all += share[i];
+			}
+			a /= all;
+			b /= all;
+			double xx = 0, xy = 0, xz = 0, yx = 0, yy = 0, yz = 0, zx = 0, zy = 0, zz = 0, size = 0, spread = 0;
+			for (int i = 0; i < from.Length; i++)
+			{
+				Vector3 p = from[i] - a;
+				Vector3 q = to[i] - b;
+				float w = share[i];
+				xx += w * p.X * q.X;
+				xy += w * p.X * q.Y;
+				xz += w * p.X * q.Z;
+				yx += w * p.Y * q.X;
+				yy += w * p.Y * q.Y;
+				yz += w * p.Y * q.Z;
+				zx += w * p.Z * q.X;
+				zy += w * p.Z * q.Y;
+				zz += w * p.Z * q.Z;
+				spread += w * p.LengthSquared();
+			}
+			double[,] n =
+			{
+				{ xx + yy + zz, yz - zy, zx - xz, xy - yx },
+				{ yz - zy, xx - yy - zz, xy + yx, zx + xz },
+				{ zx - xz, xy + yx, yy - xx - zz, yz + zy },
+				{ xy - yx, zx + xz, yz + zy, zz - xx - yy },
+			};
+			double shift = 0;
+			foreach (double x in n)
+				shift += Math.Abs(x);
+			double[] v = { 1, 0, 0, 0 };
+			for (int round = 0; round < 200 && shift > 0; round++)
+			{
+				var next = new double[4];
+				double length = 0;
+				for (int i = 0; i < 4; i++)
+				{
+					next[i] = shift * v[i] * 0.25;
+					for (int k = 0; k < 4; k++)
+						next[i] += n[i, k] * v[k];
+					length += next[i] * next[i];
+				}
+				for (int i = 0; i < 4; i++)
+					v[i] = next[i] / Math.Sqrt(length);
+			}
+			var turn = new Quaternion((float)v[1], (float)v[2], (float)v[3], (float)v[0]);
+			for (int i = 0; i < from.Length; i++)
+				size += share[i] * Vector3.Dot(Vector3.Transform(from[i] - a, turn), to[i] - b);
+			float k1 = spread > 1e-12 ? MathHelper.Clamp((float)(size / spread), smallest, largest) : 1;
+			return Matrix.CreateTranslation(-a) * Matrix.CreateScale(k1) * Matrix.CreateFromQuaternion(turn) * Matrix.CreateTranslation(b);
+		}
+
 		static Converter<int, int> Of(int[] source) => i => source[i];
 
 		static Matrix[] Rest(MyModelBone[] bones)
@@ -258,109 +361,6 @@ namespace CharacterCreator
 			foreach (int p in piece)
 				low = Math.Min(low, at[p].Y);
 			return low;
-		}
-
-		static float Size(Vector3[] at, HashSet<int> piece)
-		{
-			var box = BoundingBox.CreateInvalid();
-			foreach (int p in piece)
-				box.Include(at[p]);
-			return box.Size.Max();
-		}
-
-		/// <summary>The faces in groups that hang together.</summary>
-		static List<List<int>> Pieces(List<int> faces)
-		{
-			var parent = new Dictionary<int, int>();
-			int Root(int i)
-			{
-				if (!parent.TryGetValue(i, out _))
-					parent[i] = i;
-				while (parent[i] != i)
-					i = parent[i] = parent[parent[i]];
-				return i;
-			}
-			for (int i = 0; i + 2 < faces.Count; i += 3)
-			{
-				parent[Root(faces[i])] = Root(faces[i + 1]);
-				parent[Root(faces[i + 1])] = Root(faces[i + 2]);
-			}
-			var groups = new Dictionary<int, List<int>>();
-			for (int i = 0; i + 2 < faces.Count; i += 3)
-			{
-				int r = Root(faces[i]);
-				if (!groups.TryGetValue(r, out List<int> g))
-					groups.Add(r, g = new List<int>());
-				g.Add(faces[i]);
-				g.Add(faces[i + 1]);
-				g.Add(faces[i + 2]);
-			}
-			return new List<List<int>>(groups.Values);
-		}
-
-		/// <summary>
-		/// The turn, move and size change that best takes the points from to the points to (B. Horn, Closed-form solution of
-		/// absolute orientation using unit quaternions, 1987), the size within limits.
-		/// </summary>
-		static Matrix Similar(Vector3[] from, Vector3[] to, float[] share, float smallest, float largest)
-		{
-			Vector3 a = Vector3.Zero, b = Vector3.Zero;
-			float all = 0;
-			for (int i = 0; i < from.Length; i++)
-			{
-				a += share[i] * from[i];
-				b += share[i] * to[i];
-				all += share[i];
-			}
-			a /= all;
-			b /= all;
-			double xx = 0, xy = 0, xz = 0, yx = 0, yy = 0, yz = 0, zx = 0, zy = 0, zz = 0, size = 0, spread = 0;
-			for (int i = 0; i < from.Length; i++)
-			{
-				Vector3 p = from[i] - a;
-				Vector3 q = to[i] - b;
-				float w = share[i];
-				xx += w * p.X * q.X;
-				xy += w * p.X * q.Y;
-				xz += w * p.X * q.Z;
-				yx += w * p.Y * q.X;
-				yy += w * p.Y * q.Y;
-				yz += w * p.Y * q.Z;
-				zx += w * p.Z * q.X;
-				zy += w * p.Z * q.Y;
-				zz += w * p.Z * q.Z;
-				spread += w * p.LengthSquared();
-			}
-			double[,] n =
-			{
-				{ xx + yy + zz, yz - zy, zx - xz, xy - yx },
-				{ yz - zy, xx - yy - zz, xy + yx, zx + xz },
-				{ zx - xz, xy + yx, yy - xx - zz, yz + zy },
-				{ xy - yx, zx + xz, yz + zy, zz - xx - yy },
-			};
-			double shift = 0;
-			foreach (double x in n)
-				shift += Math.Abs(x);
-			double[] v = { 1, 0, 0, 0 };
-			for (int round = 0; round < 200 && shift > 0; round++)
-			{
-				var next = new double[4];
-				double length = 0;
-				for (int i = 0; i < 4; i++)
-				{
-					next[i] = shift * v[i] * 0.25;
-					for (int k = 0; k < 4; k++)
-						next[i] += n[i, k] * v[k];
-					length += next[i] * next[i];
-				}
-				for (int i = 0; i < 4; i++)
-					v[i] = next[i] / Math.Sqrt(length);
-			}
-			var turn = new Quaternion((float)v[1], (float)v[2], (float)v[3], (float)v[0]);
-			for (int i = 0; i < from.Length; i++)
-				size += share[i] * Vector3.Dot(Vector3.Transform(from[i] - a, turn), to[i] - b);
-			float k1 = spread > 1e-12 ? MathHelper.Clamp((float)(size / spread), smallest, largest) : 1;
-			return Matrix.CreateTranslation(-a) * Matrix.CreateScale(k1) * Matrix.CreateFromQuaternion(turn) * Matrix.CreateTranslation(b);
 		}
 
 		/// <summary>Takes a bone to where to puts its place on the suit, and turns it along. Only for bones that carry no skin.</summary>

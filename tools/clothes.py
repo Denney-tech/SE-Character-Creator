@@ -1,0 +1,513 @@
+r"""Makes clothes from MakeHuman community items for a mod: a file per piece and kit, and their textures.
+
+usage: python -I tools/clothes.py KITS MOD CLOTHES[;CLOTHES...] Female=BASE_SAMPLE Male=BASE_SAMPLE [--extras] [--only ID,...] [--no-textures]
+
+KITS holds the kits (tools/kit.py, and tools/cage.py's Cage.ccs in each), CLOTHES the folders with one per item, each BASE_SAMPLE a kit's
+base sample (scene.npz, helpers.npy). Into MOD go CharacterCreator\Clothes\Clothes.xml with KIT\ID.ccw beside it, and
+Textures\CharacterCreator\Clothes. The items are those of tools/clothes_items.py; each must say in its own file that it is CC0,
+or say nothing there and have its page named in the list (page). With --extras they are the CC BY ones of tools/extras_clothes.py, for
+the Extras mod (built first by tools/extras.py), whose CREDITS.txt gets a line for each.
+
+An item's own ties (.mhclo) say which points of the body, or of the cage round it, each of its points follows, so it goes along with every
+slider; its bone weights come from the skin nearest to it. ClientPlugin/Cloth.cs reads a piece:
+  "CCWR", int32 version, int32 points, ties, corners, indices, bones; bones x string; per point: 3 float32 place on the base body, ties x uint16
+  (MakeHuman's number), ties x float32 share, 4 x byte bone, 4 x float32 weight; per corner: int32 point, 3 float32 normal,
+  3 float32 tangent, 3 float32 binormal, 2 float32 uv; indices x int32 (corners, wound as the game's)
+"""
+import gzip
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from xml.etree import ElementTree
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import binary_dilation, gaussian_filter
+from scipy.sparse import coo_matrix, diags
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import cage  # noqa: E402
+import extras  # noqa: E402
+import extras_clothes  # noqa: E402
+import kit  # noqa: E402
+import look  # noqa: E402
+import textures  # noqa: E402
+from clothes_items import CLOTHES  # noqa: E402
+
+VERSION = 1
+MAX_FACES = 14000          # triangles; a heavier piece is thinned to this
+COARSE = 0.030             # m: longer sides are halved, so a piece can bend round a body
+NEAR = 16                  # places on the skin a point takes its bones from
+EVENED = 60                # rounds of evening out the bones of loose cloth
+LARGEST = 1024             # px; see tools/textures.py
+FIELDS = {"normal": "normalmapTexture", "ao": "aomapTexture"}
+
+
+def folder_of(clothes, name):
+    for d in clothes:
+        if os.path.exists(os.path.join(d, name, name + ".mhclo")):
+            return d
+    raise SystemExit("error: no item %s in %s" % (name, ", ".join(clothes)))
+
+
+def material(folder, name):
+    """What the item's material file says: {word: rest of the line}."""
+    d = os.path.join(folder, name)
+    text = open(os.path.join(d, name + ".mhclo"), encoding="utf-8", errors="replace").read()
+    m = re.search(r"^material\s+(\S+)", text, re.M)
+    path = os.path.join(d, m[1]) if m else None
+    if not path or not os.path.exists(path):
+        found = [f for f in os.listdir(d) if f.endswith(".mhmat")]
+        if len(found) != 1:
+            raise SystemExit("error: can't tell which material %s uses" % name)
+        path = os.path.join(d, found[0])
+    out = {}
+    for line in open(path, encoding="utf-8", errors="replace"):
+        w = line.split(None, 1)
+        if len(w) == 2 and not w[0].startswith("#"):
+            out[w[0]] = w[1].strip()
+    return out
+
+
+class Ground:
+    """A kit's base body: all of MakeHuman's points, and the bones its skin goes with."""
+
+    def __init__(self, folder, sample):
+        self.points = cage.points(sample)                   # game space
+        self.blender = np.c_[-self.points[:, 0], self.points[:, 2], self.points[:, 1]]
+        pos, _, parts, _, order, _ = kit.read_model(os.path.join(folder, "Template.mwm"), tempfile.mkdtemp())
+        weights = kit.read_model.weights
+        source, _ = cage.skin_used(folder)
+        self.order = extras.fnv(" ".join(map(str, source)))
+        own = np.unique(np.concatenate([np.asarray(i) for n, i in parts if n.startswith("CC_Body_") or n == "CC_Head_Skin"]))
+        s, first = np.unique(source[own], return_index=True)
+        self.skin = self.points[s]
+        self.weights = np.zeros((len(s), len(order)))
+        for k in range(4):
+            np.add.at(self.weights, (np.arange(len(s)), weights["bone"][own[first]][:, k]), weights["share"][own[first]][:, k])
+        self.weights /= self.weights.sum(1)[:, None]
+        self.bones = order
+        self.tree = cKDTree(self.skin)
+
+    def carried(self, at, faces=None):
+        """The bones a place goes with: those of the skin near it, from a wider patch the further off it is. With the faces of a piece that
+        hangs round the legs, they are also evened out over its cloth, the more the further it is from the skin."""
+        d, near = self.tree.query(at, NEAR)
+        reach = 0.5 * d[:, :1] + 0.01
+        if (d[:, 0] > 0.03).any():                          # far from the skin, more places are needed for a smooth mix
+            d, near = self.tree.query(at, 40 * NEAR)
+        share = np.exp(-(d ** 2 - d[:, :1] ** 2) / (2 * reach ** 2))
+        share /= share.sum(1)[:, None]
+        w = np.zeros((len(at), self.weights.shape[1]))
+        for a in range(0, len(at), 1000):
+            w[a:a + 1000] = np.einsum("pk,pkb->pb", share[a:a + 1000], self.weights[near[a:a + 1000]])
+        if faces is not None:
+            e = np.concatenate([faces[:, :2], faces[:, 1:], faces[:, [2, 0]]])
+            e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0)
+            links = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(at), len(at))).tocsr()
+            links = diags(1 / np.maximum(np.asarray(links.sum(1)).ravel(), 1)) @ links
+            much = 0.5 * np.clip((d[:, 0] - 0.03) / 0.05, 0, 1)[:, None]
+            for _ in range(EVENED):
+                w = (1 - much) * w + much * (links @ w)
+        four = np.argsort(-w, axis=1)[:, :4]
+        much = np.take_along_axis(w, four, 1)
+        much[much < 0.01] = 0
+        return four, much / much.sum(1)[:, None]
+
+
+def ties_of(clothes, name):
+    """Which points an item's points are tied to, and how much, by its .mhclo."""
+    rows, reading = [], False
+    for line in open(os.path.join(clothes, name, name + ".mhclo"), encoding="utf-8", errors="replace"):
+        w = line.split()
+        if w and w[0] == "verts":
+            reading = True
+        elif reading and len(w) == 9:
+            rows.append([float(x) for x in w[:6]])
+        elif reading and len(w) == 1 and w[0].isdigit():
+            rows.append([float(w[0]), 0, 0, 1, 0, 0])
+        elif reading and rows and w and not w[0].startswith("#"):
+            break
+    r = np.array(rows)
+    return r[:, :3].astype(int), r[:, 3:]
+
+
+def piece(item, clothes, ground):
+    """The item on the base body: points, their ties, triangles of (point, uv), uvs."""
+    folder = folder_of(clothes, item["item"])
+    at, faces, uvs = look.fitted(folder, item["item"], ground.blender, None if item.get("page") else item.get("licence", "CC0"))
+    faces = np.array(faces)
+    if item.get("part"):
+        joined = extras.pieces(faces, len(at))[faces[:, 0, 0]]
+        low = joined[np.argmin(at[faces[:, :, 0]][:, :, 1].min(1))]
+        faces = faces[(joined == low) == (item["part"] == "bottom")]
+    tie, share = ties_of(folder, item["item"])
+    if len(tie) < len(at):
+        raise SystemExit("error: %s has points tied to nothing" % item["item"])
+    before, most = len(faces), item.get("faces", MAX_FACES)
+    if before > most * 1.02:
+        thin, thin_faces, thin_uvs = extras.thinned(at, faces, uvs, most)
+        tri = faces[:, :, 0]
+        k, w, _ = look.bind(thin, at[tri])                  # a kept point hangs on what the triangle it lies on hangs on
+        tie = tie[tri[k]].reshape(len(thin), 9)
+        share = (share[tri[k]] * w[:, :, None]).reshape(len(thin), 9)
+        at, faces, uvs = thin, thin_faces, thin_uvs
+    for _ in range(3):
+        at, tie, share, faces, uvs = finer(at, tie, share, faces, uvs)
+    places, first, same = np.unique(np.round(at, 5), axis=0, return_index=True, return_inverse=True)     # points at one place are one
+    faces = np.stack([same.reshape(-1)[faces[:, :, 0]], faces[:, :, 1]], 2)
+    f = faces[:, :, 0]
+    faces = faces[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+    faces = one_way(at[first], faces)
+    kept, again = np.unique(faces[:, :, 0], return_inverse=True)
+    faces = np.stack([again.reshape(-1, 3), faces[:, :, 1]], 2)
+    return at[first][kept], tie[first][kept], share[first][kept], faces, uvs, before
+
+
+def one_way(at, faces):
+    """Turns the faces that wind against the rest of the part they are joined to: they would be lit from the wrong side."""
+    t = faces[:, :, 0]
+    n = len(t)
+    a, b = t.reshape(-1), np.roll(t, -1, 1).reshape(-1)
+    order = np.lexsort((np.maximum(a, b), np.minimum(a, b)))
+    low, high, own, up = np.minimum(a, b)[order], np.maximum(a, b)[order], order // 3, (a < b)[order]
+    start = np.flatnonzero(np.r_[True, (low[1:] != low[:-1]) | (high[1:] != high[:-1])])
+    two = start[np.diff(np.r_[start, len(low)]) == 2]       # sides of exactly two faces
+    i, j, same = own[two], own[two + 1], up[two] != up[two + 1]
+    # each face twice, as it is and turned: sides join the ones that go together
+    p = np.concatenate([i, i + n])
+    q = np.concatenate([np.where(same, j, j + n), np.where(same, j + n, j)])
+    _, part = connected_components(coo_matrix((np.ones(len(p)), (p, q)), shape=(2 * n, 2 * n)), directed=False)
+    size = np.linalg.norm(np.cross(at[t[:, 1]] - at[t[:, 0]], at[t[:, 2]] - at[t[:, 0]]), axis=1)
+    much = np.bincount(part[:n], size, part.max() + 1)
+    turn = much[part[:n]] < much[part[n:]]                  # the greater share keeps its way
+    faces = faces.copy()
+    faces[turn] = faces[turn][:, ::-1]
+    return faces
+
+
+def finer(at, tie, share, faces, uvs):
+    """Halves the sides that are longer than COARSE, and with them the triangles on both sides of each."""
+    t = faces[:, :, 0]
+    long_ = np.linalg.norm(at[t] - at[np.roll(t, -1, 1)], axis=2) > COARSE
+    if not long_.any() or len(faces) > MAX_FACES / 2:
+        return at, tie, share, faces, uvs
+    middle, at, tie, share, uvs = {}, list(at), list(tie), list(share), list(uvs)
+
+    def half(a, b):
+        key = (min(a, b), max(a, b))
+        if key not in middle:
+            (p, u), (q, v) = key
+            both = {}
+            for i, w in zip(np.r_[tie[p], tie[q]], np.r_[share[p], share[q]]):
+                both[int(i)] = both.get(int(i), 0) + w / 2
+            middle[key] = (len(at), len(uvs))
+            at.append((at[p] + at[q]) / 2)
+            tie.append(np.array(list(both)))
+            share.append(np.array(list(both.values())))
+            uvs.append((uvs[u] + uvs[v]) / 2)
+        return middle[key]
+
+    out = []
+    for face, cut in zip(faces, long_):
+        c = [tuple(int(x) for x in v) for v in face]
+        m = [half(c[k], c[(k + 1) % 3]) if cut[k] else None for k in range(3)]
+        n = sum(cut)
+        if n == 0:
+            out.append(c)
+        elif n == 3:
+            out += [(c[0], m[0], m[2]), (m[0], c[1], m[1]), (m[2], m[1], c[2]), (m[0], m[1], m[2])]
+        elif n == 1:
+            k = int(np.argmax(cut))
+            out += [(c[k], m[k], c[(k + 2) % 3]), (m[k], c[(k + 1) % 3], c[(k + 2) % 3])]
+        else:
+            k = int(np.argmin(cut))                         # the side that stays whole, from c[k] to the next
+            a, b, d, e, f = c[k], c[(k + 1) % 3], c[(k + 2) % 3], m[(k + 1) % 3], m[(k + 2) % 3]
+            out += [(a, b, e), (a, e, f), (f, e, d)]
+    width = max(len(i) for i in tie)
+    pad = lambda rows, kind: np.array([np.r_[r, np.zeros(width - len(r))] for r in rows]).astype(kind)
+    return np.array(at), pad(tie, int), pad(share, float), np.array(out), np.array(uvs)
+
+
+def frames(at, faces, uvs):
+    """A normal per point, and a tangent and binormal per corner along its picture's sides."""
+    t = at[faces[:, :, 0]]
+    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    normal = np.zeros_like(at)
+    for k in range(3):
+        np.add.at(normal, faces[:, k, 0], n)
+    normal /= np.maximum(np.linalg.norm(normal, axis=1), 1e-12)[:, None]
+    corner, index = np.unique(faces.reshape(-1, 2), axis=0, return_inverse=True)
+    index = index.reshape(-1, 3)
+    u = uvs[faces[:, :, 1]]
+    a, b, du, dv = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0], u[:, 1] - u[:, 0], u[:, 2] - u[:, 0]
+    det = du[:, 0] * dv[:, 1] - dv[:, 0] * du[:, 1]
+    sign = np.where(det < 0, -1, 1)[:, None]
+    along = (a * dv[:, 1:] - b * du[:, 1:]) * sign
+    along /= np.maximum(np.linalg.norm(along, axis=1), 1e-12)[:, None]
+    down = (b * du[:, :1] - a * dv[:, :1]) * sign
+    down /= np.maximum(np.linalg.norm(down, axis=1), 1e-12)[:, None]
+    tangent, binormal = np.zeros((len(corner), 3)), np.zeros((len(corner), 3))
+    for k in range(3):
+        np.add.at(tangent, index[:, k], along)
+        np.add.at(binormal, index[:, k], down)
+    nc = normal[corner[:, 0]]
+    side = np.cross(nc, np.where(np.abs(nc[:, 1:2]) < 0.9, [[0, 1, 0]], [[1, 0, 0]]))
+    tangent -= nc * (tangent * nc).sum(1)[:, None]
+    lost = np.linalg.norm(tangent, axis=1) < 1e-6
+    tangent[lost] = side[lost]
+    tangent /= np.maximum(np.linalg.norm(tangent, axis=1), 1e-12)[:, None]
+    hand = np.sign((np.cross(nc, tangent) * binormal).sum(1))
+    binormal = np.cross(nc, tangent) * np.where(hand == 0, 1, hand)[:, None]
+    return corner, index, nc, tangent, binormal
+
+
+def write(path, item, clothes, ground):
+    at, tie, share, faces, uvs, before = piece(item, clothes, ground)
+    uvs, same = np.unique(np.round(uvs, 5), axis=0, return_inverse=True)
+    faces = np.stack([faces[:, :, 0], same.reshape(-1)[faces[:, :, 1]]], 2)
+    corner, index, normal, tangent, binormal = frames(at, faces, uvs)
+    bone, much = ground.carried(at, faces[:, :, 0] if item.get("loose") else None)
+    used, own = np.unique(bone[much > 0], return_inverse=True)
+    small = np.zeros_like(bone)
+    small[much > 0] = own
+    index = index[:, [0, 2, 1]]                             # the game's faces wind the other way
+    blob = bytearray(b"CCWR" + struct.pack("<iiiiii", VERSION, len(at), tie.shape[1], len(corner), index.size, len(used)))
+    blob += b"".join(kit.wstr(ground.bones[i]) for i in used)
+    rows = np.zeros(len(at), [("at", "<f4", 3), ("tie", "<u2", tie.shape[1]), ("share", "<f4", tie.shape[1]), ("bone", "u1", 4), ("much", "<f4", 4)])
+    rows["at"], rows["tie"], rows["share"], rows["bone"], rows["much"] = at, tie, share, small, much
+    blob += rows.tobytes()
+    rows = np.zeros(len(corner), [("p", "<i4"), ("f", "<f4", 11)])
+    rows["p"], rows["f"] = corner[:, 0], np.concatenate([normal, tangent, binormal, uvs[corner[:, 1]]], 1)
+    blob += rows.tobytes() + index.reshape(-1).astype("<i4").tobytes()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+        fh.write(bytes(blob))
+    print("  %-22s %6d -> %5d triangles, %5d corners, %d bones, y %.3f..%.3f" % (item["id"], before, len(index), len(corner), len(used), at[:, 1].min(), at[:, 1].max()), flush=True)
+    sole = max(0.0, -at[:, 1].min()) if "Boots" in item["slots"].split() else 0.0
+    return sole, faces, uvs
+
+
+def convert(px, dst, srgb):
+    """A DDS with all smaller sizes, in the form the game's own have."""
+    with tempfile.TemporaryDirectory() as tmp:
+        png = os.path.join(tmp, os.path.splitext(os.path.basename(dst))[0] + ".png")
+        Image.fromarray(px, "RGBA").save(png)
+        fmt = "BC7_UNORM_SRGB" if srgb else "BC7_UNORM"
+        upper = os.path.splitext(dst)[0] + ".DDS"               # as texconv names it
+        r = subprocess.run([textures.TEXCONV, "-nologo", "-y", "-m", "0", "-sepalpha", "-if", "FANT", "-f", fmt] + (["-srgb"] if srgb else [])
+                           + ["-o", os.path.dirname(dst), png], capture_output=True, text=True)
+        if r.returncode or not os.path.exists(dst):
+            raise SystemExit("error: texconv on %s: %s" % (dst, (r.stdout + r.stderr).strip()))
+        os.replace(upper, dst)
+
+
+def picture(path, size):
+    with Image.open(path) as im:
+        im = im.convert("RGBA")
+        return np.array(Image.merge("RGBA", [c.resize((size, size), Image.LANCZOS) for c in im.split()])) if im.size != (size, size) else np.array(im)
+
+
+def upside_down(normals):
+    """Whether a normal map's green points down the picture; the game's points up. Makers use both, and only the picture tells: the
+    slopes of a real surface agree across both directions one way round. Blurred a little, so folds count and not the weave."""
+    across, along = (gaussian_filter(normals[..., k].astype(np.float32), 2) for k in (0, 1))
+    return (np.gradient(across, axis=0) * np.gradient(along, axis=1)).mean() > 0
+
+
+def mended(px, mends):
+    """Covers lines in a picture with the cloth some way above or below them: (how far down, line's width, its points), all 0..1."""
+    size = len(px)
+    for down, width, line in mends:
+        im = Image.new("L", (size, size))
+        ImageDraw.Draw(im).line([(x * size, y * size) for x, y in line], fill=255, width=round(width * size), joint="curve")
+        much = gaussian_filter(np.asarray(im, np.float32) / 255, size / 1024)[..., None]
+        px = np.round(px * (1 - much) + np.roll(px, -round(down * size), 0) * much).astype(np.uint8)
+    return px
+
+
+def shown(faces, uvs, size):
+    im = Image.new("L", (size, size))
+    draw = ImageDraw.Draw(im)
+    for t in (uvs[faces[:, :, 1]] % 1.0001) * size:
+        draw.polygon([tuple(p) for p in t], fill=1)
+    return np.asarray(im) > 0
+
+
+def painted_as(item):
+    """The name of the piece's textures: those cut from one outfit, with the same finish, share them."""
+    name = re.sub(r"[^a-z0-9]+", "_", item["item"].lower())
+    return name + "".join("_%s%g" % (k, item[k]) for k in ("gloss", "metal") if k in item) + ("_plain" if "colour" in item else "") + ("_" + item["picture"][0] if "picture" in item else "")
+
+
+def paint(item, clothes, out, faces, uvs):
+    """The piece's textures; returns whether parts of it are see-through."""
+    folder = folder_of(clothes, item["item"])
+    d, mat = os.path.join(folder, item["item"]), material(folder, item["item"])
+
+    def named(word):
+        p = os.path.join(d, mat.get(word, "?"))
+        return p if os.path.isfile(p) else None
+
+    src = named("diffuseTexture")
+    if item.get("picture"):                                 # another item's, made for the same places
+        src = os.path.join(folder_of(clothes, item["picture"][0]), *item["picture"])
+    size = 64
+    if src:
+        with Image.open(src) as im:
+            size = min(LARGEST, 1 << (max(im.size).bit_length() - 1))
+        px = mended(picture(src, size), item.get("mend", ()))
+    else:
+        px = np.full((size, size, 4), 255, np.uint8)
+        px[..., :3] = [round(255 * float(x)) for x in mat.get("diffuseColor", "0.5 0.5 0.5").split()[:3]]
+    if item.get("colour"):
+        px[..., :3] = item["colour"]
+    seen = shown(faces, uvs, size)
+    clear = bool((px[..., 3][seen] < 100).mean() > 0.002)
+    px[~binary_dilation(seen, iterations=max(2, size // 64)), :3] = np.median(px[seen][:, :3], axis=0)      # other pieces' parts, logos among them
+    name = os.path.join(out, painted_as(item))
+    if clear:
+        mask = np.repeat(px[..., 3:], 4, 2)
+        mask[..., 3] = 255
+        convert(mask, name + "_alphamask.dds", False)
+    elif os.path.exists(name + "_alphamask.dds"):           # from when it was
+        os.remove(name + "_alphamask.dds")
+    px[..., 3] = round(255 * item.get("metal", 0))
+    convert(px, name + "_cm.dds", True)
+    side = 64
+    ng = np.full((side, side, 4), (128, 128, 255, 0), np.uint8)
+    if named("normalmapTexture"):
+        side = size
+        ng = mended(picture(named("normalmapTexture"), size), item.get("mend", ()))
+        if upside_down(ng):
+            ng[..., 1] = 255 - ng[..., 1]
+    ng[..., 3] = round(255 * item.get("gloss", 0.25))
+    convert(ng, name + "_ng.dds", False)
+    add = np.full((64, 64, 4), (255, 0, 0, 0), np.uint8)
+    if named("aomapTexture"):
+        ao = picture(named("aomapTexture"), size)
+        add = np.zeros((size, size, 4), np.uint8)
+        add[..., 0] = ao[..., 0]
+    convert(add, name + "_add.dds", True)
+    return clear
+
+
+def credit(path, items, credits):
+    """Adds the clothes to the Extras mod's list of credits, in place of any it has."""
+    head = "Clothes"
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read().split("\n" + head + "\n")[0].rstrip("\n")
+    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, their pictures made smaller and cut to what shows; the coveralls are in a plain colour, and the curved seams on the jeans' back pockets are taken out.", ""]
+    for i in items:
+        title, author, page, licence, pack = credits[i["item"]]
+        lines += ["%s: \"%s\" by %s, %s" % (i["label"], title, author, licence), "    %s" % page,
+                  "    from https://static.makehumancommunity.org/assets/assetpacks/%s.html" % pack]
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text + "\n".join(lines) + "\n")
+
+
+def earlier(path):
+    """What a list of clothes says: the kits' orders, and its pieces by id."""
+    if not os.path.exists(path):
+        return {}, {}
+    old = ElementTree.parse(path).getroot()
+    return {k.get("Name"): k.get("Order") for k in old.iter("Kit")}, {p.get("Id"): p for p in old.iter("Piece")}
+
+
+def main(kits, mod, clothes, bases, only, with_textures, more):
+    clothes = clothes.split(";")
+    items = CLOTHES
+    if more:
+        items = [dict(i, licence="CC BY") for i in extras_clothes.CLOTHES]
+        missing = [i["item"] for i in items if i["item"] not in extras_clothes.CREDITS]
+        if missing:
+            raise SystemExit("error: no credit for " + ", ".join(missing))
+        credit(os.path.join(mod, "CharacterCreator", "Extras", "CREDITS.txt"), items, extras_clothes.CREDITS)
+    if only:                                                # those that share a picture go together: it is cut to what they show
+        same = {painted_as(i) for i in items if i["id"] in only} if with_textures else set()
+        items = [i for i in items if i["id"] in only or painted_as(i) in same]
+    root = os.path.join(mod, "CharacterCreator", "Clothes")
+    tex = os.path.join(mod, "Textures", "CharacterCreator", "Clothes")
+    os.makedirs(tex, exist_ok=True)
+    got, orders = {}, {}
+    before = earlier(os.path.join(root, "Clothes.xml")) if only else None
+    for pair in bases:
+        name, sample = pair.split("=", 1)
+        ground = Ground(os.path.join(kits, name), sample)
+        orders[name] = ground.order
+        if before is None:
+            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+        elif before[0].get(name, ground.order) != ground.order:
+            raise SystemExit("error: the kit %s has changed since the other pieces were made: build them all" % name)
+        mine = [i for i in items if name in i["kits"]]
+        print(name)
+        with ThreadPoolExecutor(4) as pool:
+            for item, r in zip(mine, pool.map(lambda i: write(os.path.join(root, name, i["id"] + ".ccw"), i, clothes, ground), mine)):
+                got[item["id"], name] = r
+    some = {i: next(got[i["id"], k] for k in i["kits"] if (i["id"], k) in got) for i in map(Item, items) if any((i["id"], k) in got for k in i["kits"])}
+    clear = {}
+    if with_textures:
+        with ThreadPoolExecutor(4) as pool:
+            sets = {painted_as(i): i for i in some}
+            for i in some:                                  # what any piece shows of the picture counts for all that share it
+                if sets[painted_as(i)] is not i:
+                    first = some[sets[painted_as(i)]]
+                    some[sets[painted_as(i)]] = (first[0], np.concatenate([first[1], some[i][1] + [0, len(first[2])]]), np.concatenate([first[2], some[i][2]]))
+            for f in () if only else os.listdir(tex):
+                if not any(f.startswith(s + "_") and "_" not in f[len(s) + 1:] for s in sets):
+                    os.remove(os.path.join(tex, f))         # of a piece that is gone, or a preview's
+            clear = dict(zip(sets, pool.map(lambda i: paint(i, clothes, tex, *some[i][1:]), sets.values())))
+    pieces = {}
+    for i in some:
+        see = clear.get(painted_as(i), os.path.exists(os.path.join(tex, painted_as(i) + "_alphamask.dds")))
+        p = pieces[i["id"]] = ElementTree.Element("Piece", Id=i["id"], Label=i["label"], Slots=i["slots"], Layer=str(i["layer"]), Textures=painted_as(i))
+        if i.get("loose"):
+            p.set("Loose", "1")
+        if see:
+            p.set("Clear", "1")
+        for k in i["kits"]:
+            if (i["id"], k) in got:
+                sole = got[i["id"], k][0]
+                ElementTree.SubElement(p, "On", Kit=k, File="%s\\%s.ccw" % (k, i["id"]), **({"Heel": "%.4f" % sole, "Ball": "%.4f" % sole} if sole else {}))
+    if before:                                              # what wasn't built now stays
+        orders = {**before[0], **orders}
+        for piece, old in before[1].items():
+            new = pieces.setdefault(piece, old)
+            if new is not old:
+                new.extend(on for on in old if (piece, on.get("Kit")) not in got)
+    out = ElementTree.Element("Clothes")
+    for k, o in orders.items():
+        ElementTree.SubElement(out, "Kit", Name=k, Order=o)
+    out.extend(pieces.values())
+    ElementTree.indent(out, "\t")
+    ElementTree.ElementTree(out).write(os.path.join(root, "Clothes.xml"), encoding="utf-8", xml_declaration=True)
+    size = sum(os.path.getsize(os.path.join(d, f)) for r in (root, tex) for d, _, fs in os.walk(r) for f in fs)
+    print("wrote %d pieces, %.0f MB" % (len(items), size / 1e6))
+
+
+class Item(dict):
+    def __hash__(self):
+        return hash(self["id"])
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    chosen = None
+    if "--only" in args:
+        k = args.index("--only")
+        chosen = set(args[k + 1].split(","))
+        del args[k:k + 2]
+    full = "--no-textures" not in args
+    by = "--extras" in args
+    args = [a for a in args if a not in ("--no-textures", "--extras")]
+    if len(args) < 4:
+        raise SystemExit(__doc__)
+    main(args[0], args[1], args[2], args[3:], chosen, full, by)

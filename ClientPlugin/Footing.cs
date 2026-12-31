@@ -39,8 +39,11 @@ namespace CharacterCreator
 
 		public bool IsBarefoot => Heel == 0 && Ball == 0;
 
-		/// <summary>Stands the body on the sole: moves the source vertices (at), the bones and the dummies.</summary>
-		public void Apply(Dictionary<string, object> tags, int[] source, Vector3[] at)
+		/// <summary>
+		/// Stands the body on the sole: moves the source vertices (at), the bones and the dummies. The first body of the source
+		/// vertices are the body's own; the others (clothes) go along.
+		/// </summary>
+		public void Apply(Dictionary<string, object> tags, int[] source, Vector3[] at, int body)
 		{
 			if (IsBarefoot)
 				return;
@@ -56,7 +59,7 @@ namespace CharacterCreator
 			{
 				feet[s] = new Foot(Find(Feet[s]), Find(Toes[s]), world);
 				feet[s].Weigh(tags, source, at.Length);
-				feet[s].Tip(at, Heel - Ball);
+				feet[s].Tip(at, body, Heel - Ball);
 				lift += (Ball + feet[s].Drop) / feet.Length;
 			}
 
@@ -177,12 +180,12 @@ namespace CharacterCreator
 			/// Finds the tip that puts the heel this much (m) higher above the ball than it is barefoot. Both are measured on the
 			/// skin as it ends up, since some of it follows the shin too: the heel's by its contact patch, the front's by its lowest point.
 			/// </summary>
-			public void Tip(Vector3[] at, float higher)
+			public void Tip(Vector3[] at, int body, float higher)
 			{
 				var heel = new List<int>();
 				var front = new List<int>();
 				float lowest = float.MaxValue;
-				for (int s = 0; s < at.Length; s++)
+				for (int s = 0; s < body; s++)
 				{
 					if (m_follows[s] < 0.5f)
 						continue;

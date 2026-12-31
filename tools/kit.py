@@ -108,6 +108,8 @@ def read_model(path, cache):
         dummies[name] = np.frombuffer(b, "<f4", 16, o).reshape(4, 4).astype(np.float64)
         o += 64
     read_model.normals = np.frombuffer(b, "<f4", n * 3, o).reshape(n, 3).astype(np.float64)
+    o += n * 12
+    read_model.weights = np.frombuffer(b, [("bone", "<i4", 4), ("share", "<f4", 4)], n, o)
     return pos, uv, parts, bones, order, dummies
 
 

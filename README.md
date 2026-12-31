@@ -35,7 +35,8 @@ character's own preset.
 
 - The companion mod on the Workshop, and the Extras mod beside it.
 - Other players seeing your shape.
-- Clothes and a space suit that fit the body.
+- Clothes to pick in game, and the game's own space suit, both fitted to the body. The fitting is built; the screens to
+  choose and wear them are next.
 - Sliders in the main menu.
 
 ## How it works
@@ -62,9 +63,9 @@ and check body data. Some need a body pipeline and test tools that aren't part o
 - This project's own code: [MIT](LICENSE).
 - Space Engineers belongs to Keen Software House. No game files are included here, and use with the game is subject to
   the [Space Engineers EULA](https://www.spaceengineersgame.com/eula/).
-- Base body, shapes, skins and hair for the character mods: [MakeHuman](http://www.makehumancommunity.org/) through MPFB,
-  released under CC0. The Extras mod is made from community items under CC BY, credited in
-  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and in the mod itself.
+- Base body, shapes, skins and hair for the character mods: [MakeHuman](http://www.makehumancommunity.org/) through
+  MPFB, released under CC0, and clothes by MakeHuman community members under CC0. The Extras mod is made from
+  community items under CC BY, credited in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and in the mod itself.
 - Build files based on the [CometWorks client plugin template](https://github.com/CometWorks/client-plugin-template).
 
 Details: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
