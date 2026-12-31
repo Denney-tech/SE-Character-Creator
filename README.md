@@ -27,7 +27,7 @@ that companion mod isn't released yet.
 - An optional second mod, *Character Creator - Extras*, adds 20 hairstyles for her, and four and a beard for him, by
   MakeHuman community members. It needs the main mod. Without the Extras, characters fall back to the main mod's styles.
 - Clothes, chosen per slot and worn over each other, and the game's own space suit, all fitted to the body. Change clothes
-  anywhere on the **Character** tab of your menu, or with the **Clothes** button on the Character screen; the suit at a
+  anywhere on the **Character** tab of your menu (that tab needs the small plugin Character Tab), or with the **Clothes** button on the Character screen; the suit at a
   medical room's wardrobe or a locker. Outfits can be saved by name.
 - Your body and outfit are saved on your PC and used in every world with the mod.
 - The game's own animations are adapted to each body's skeleton, so every body moves naturally, sits in seats and
