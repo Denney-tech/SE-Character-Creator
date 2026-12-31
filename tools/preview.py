@@ -4,14 +4,15 @@ Viewer, as one sheet (a row of views per variant).
 usage: VIEWER_PYTHON -I tools/preview.py MOD OUT.png [--views front,face,...] [--columns N] [--clip NAME] [--time S] [--character CC_Male] [--extras MOD] [--port N] LABEL:VALUES[:HEEL/BALL|:suit|:ID+ID] ...
 
 VALUES is what tools/bake.ps1 takes, on top of the mod's character: "muscle=0.7,hair=3", or @PRESET, or both
-("@Slim,hair=3"). HEEL/BALL stands the body on a sole that high, in cm ("9/2"); suit puts the game's space suit on it, IDs clothes. Runs three shots at a time, on ports from N: sheets made at
-once need other names and ports. Needs the viewer's Python (Pillow).
+("@Slim,hair=3"). HEEL/BALL stands the body on a sole that high, in cm ("9/2"); suit puts the game's space suit on it, IDs clothes. Runs three shots at a time, on ports N to N + 2: sheets made at
+once need ranges that don't overlap. Needs the viewer's Python (Pillow).
 """
 import os
 import re
 import shutil
 import subprocess
 import sys
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageDraw
@@ -51,7 +52,7 @@ def run(cmd, **kw):
 
 def main(mod, out, views, columns, variants, clip, time, character, extras, port):
     mod = os.path.abspath(mod)
-    work = os.path.join(ROOT, "build", "preview", os.path.splitext(os.path.basename(out))[0])
+    work = os.path.join(ROOT, "build", "preview", "%s_%08x" % (os.path.splitext(os.path.basename(out))[0], zlib.crc32(os.path.abspath(out).encode())))
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(os.path.join(work, "Data"))
     with open(os.path.join(mod, "Data", "Characters.sbc"), encoding="utf-8") as fh:
