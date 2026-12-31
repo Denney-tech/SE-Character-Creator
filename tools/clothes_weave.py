@@ -1,10 +1,16 @@
 """The cloth of clothes whose makers left it out: threads, knit, felt or grain, as relief and as faint unevenness of the colour.
 
-Made here from numbers alone, in millimetres on the body, so every piece's threads are the same size whatever its picture's scale.
+Taken from photographs of cloth (PHOTOS, all CC0 from polyhaven.com, in the folder FABRICS names), or where there is none made here from
+numbers alone. Both in millimetres on the body, so every piece's threads are the same size whatever its picture's scale.
 WEAVES says what each set of textures (painted_as in tools/clothes.py) is made of: one word for all of it, or one for each of its zones.
 Sets whose own relief shows the cloth aren't listed.
 """
+import functools
+import glob
+import os
+
 import numpy as np
+from PIL import Image
 from scipy.ndimage import gaussian_filter, zoom
 
 # how far apart threads or grains are (mm), how steep the relief is, how uneven the colour, and how much of the picture's folds is made relief
@@ -18,6 +24,19 @@ KINDS = {
     "fleece": (3.6, 0.24, 0.030, 0.6),
     "leather": (3.4, 0.24, 0.030, 0.8),
 }
+# by kind: Poly Haven's name, how wide the picture lies on the body (mm; wider than life, or its threads were too fine to see),
+# how steep the relief is, how uneven the colour, and how uneven the shine
+PHOTOS = {
+    "jersey": ("jogging_melange", 750, 0.17, 0.020, 0.25),
+    "plain": ("rough_linen", 740, 0.15, 0.022, 0.25),
+    "twill": ("poly_wool_herringbone", 860, 0.20, 0.035, 0.35),
+    "denim": ("denim_fabric_03", 740, 0.26, 0.060, 0.35),
+    "wool": ("poly_wool_herringbone", 960, 0.24, 0.055, 0.35),
+    "knit": ("knitted_fleece", 930, 0.16, 0.030, 0.3),
+    "fleece": ("polar_fleece", 300, 0.22, 0.040, 0.35),
+    "leather": ("brown_leather", 420, 0.22, 0.060, 0.5),
+}
+FABRICS = None              # the folder with a folder for each of these, or None
 LEAST = 3.6                 # px a thread or grain takes up at least: finer ones would shimmer
 FINE = 1.2                  # mm to a pixel: coarser pictures get relief twice their size
 
@@ -72,6 +91,37 @@ def noise(size, across, down, seed):
     return n / n.std()
 
 
+@functools.lru_cache(16)
+def photo(kind, mm):
+    """A photograph's slopes (right, up the picture), its unevenness of colour and its shine, at so many mm to a pixel; None without one."""
+    if FABRICS is None or kind not in PHOTOS:
+        return None
+    name, wide = PHOTOS[kind][:2]
+
+    def read(*words):
+        found = [f for w in words for f in glob.glob(os.path.join(FABRICS, name, "*_%s_*" % w))]
+        if not found:
+            raise SystemExit("error: no %s picture of %s in %s" % (words[0], name, FABRICS))
+        with Image.open(found[0]) as im:
+            return np.asarray(im.convert("RGB")).astype(np.float32)
+
+    def sized(a):
+        side = max(8, round(wide / mm))
+        return np.asarray(Image.fromarray(a).resize((side, max(8, round(side * a.shape[0] / a.shape[1]))), Image.BOX if side < a.shape[1] else Image.BICUBIC))
+
+    def even(a):                                            # without what is broad, so that the tiles don't show
+        a = a - gaussian_filter(a, len(a) / 12, mode="wrap")
+        return np.clip(a / max(1e-6, a.std()), -3, 3)
+    n = read("nor_gl") / 127.5 - 1
+    slopes = [even(sized(n[..., c] / np.maximum(n[..., 2], 0.2))) for c in (0, 1)]
+    grey = even(sized(np.log(read("diff", "albedo").mean(-1) + 8)))
+    return slopes[0], slopes[1], grey, -even(sized(read("arm")[..., 1]))
+
+
+def tiled(a, size):
+    return a[np.arange(size)[:, None] % a.shape[0], np.arange(size)[None] % a.shape[1]]
+
+
 def cloth(kind, size, mm):
     """The height of one kind of cloth, about -1..1, on a picture so many pixels wide, each mm wide."""
     step = max(KINDS[kind][0] / mm, LEAST)
@@ -118,6 +168,10 @@ def uneven(px, parts, mm):
     size = len(px)
     by = np.zeros((size, size), np.float32)
     for kind, much in parts.items():
+        real = photo(kind, mm)
+        if real:
+            by += much * PHOTOS[kind][3] * tiled(real[2], size)
+            continue
         s = KINDS[kind][0] / mm
         n = noise(size, s / 3, s / 3, 7) if kind in ("leather", "fleece", "knit", "jersey", "wool") else 0.7 * (noise(size, 0.6, 5 * s, 8) + noise(size, 5 * s, 0.6, 9))
         by += much * KINDS[kind][2] * n
@@ -142,11 +196,16 @@ def relief(ng, px, parts, mm, own):
         w = zoom(much.astype(np.float32), k, order=1) if k > 1 else much
         if own:
             fold = 0
-        height = cloth(kind, big, mm / k)
-        gy, gx = np.gradient(height)
-        s = steep / max(1e-6, np.sqrt((gx ** 2 + gy ** 2).mean()))
-        slope[..., 0] -= w * s * gx
-        slope[..., 1] += w * s * gy                         # green points up the picture
+        real = photo(kind, mm / k)
+        if real:
+            for c in (0, 1):
+                slope[..., c] += w * PHOTOS[kind][2] / 2 ** 0.5 * tiled(real[c], big)
+            at[..., 3] *= 1 + (w * PHOTOS[kind][4] * tiled(real[3], big))
+        else:
+            gy, gx = np.gradient(cloth(kind, big, mm / k))
+            s = steep / max(1e-6, np.sqrt((gx ** 2 + gy ** 2).mean()))
+            slope[..., 0] -= w * s * gx
+            slope[..., 1] += w * s * gy                     # green points up the picture
         if fold:
             f = gaussian_filter(folds, 0.7 if kind == "knit" else 1.5)
             f = zoom(f, k, order=1) if k > 1 else f

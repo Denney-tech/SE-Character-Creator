@@ -1,12 +1,15 @@
 r"""Makes clothes from MakeHuman community items for a mod: a file per piece and kit, and their textures.
 
 usage: python -I tools/clothes.py KITS MOD CLOTHES[;CLOTHES...] Female=BASE_SAMPLE Male=BASE_SAMPLE [--extras] [--only ID,...] [--no-textures]
+       [--fabrics FOLDER]
 
 KITS holds the kits (tools/kit.py, and tools/cage.py's Cage.ccs in each), CLOTHES the folders with one per item, each BASE_SAMPLE a kit's
 base sample (scene.npz, helpers.npy). Into MOD go CharacterCreator\Clothes\Clothes.xml with KIT\ID.ccw beside it, and
 Textures\CharacterCreator\Clothes. The items are those of tools/clothes_items.py; each must say in its own file that it is CC0,
 or say nothing there and have its page named in the list (page). With --extras they are the CC BY ones of tools/extras_clothes.py, for
 the Extras mod (built first by tools/extras.py), whose CREDITS.txt gets a line for each.
+
+FOLDER holds photographs of cloth (tools/clothes_weave.py); without it the threads are made from numbers.
 
 The plugin colours pieces from what is in CharacterCreator\Clothes\Colours: a picture of each texture (NAME.jpg) and of its zones (NAME.png, a zone a
 channel: how much of each place takes that zone's colour; see tools/clothes_zones.py). Clothes.xml names the zones each piece shows, with their
@@ -707,6 +710,10 @@ if __name__ == "__main__":
     if "--only" in args:
         k = args.index("--only")
         chosen = set(args[k + 1].split(","))
+        del args[k:k + 2]
+    if "--fabrics" in args:
+        k = args.index("--fabrics")
+        clothes_weave.FABRICS = args[k + 1]
         del args[k:k + 2]
     full = "--no-textures" not in args
     by = "--extras" in args

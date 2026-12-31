@@ -50,6 +50,8 @@ files. The plugin uses the assemblies of the player's own installed copy, and it
   human animations of [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) (CC0).
 - The main mod's clothes (CC0; listed in [tools/clothes_items.py](tools/clothes_items.py)): MakeHuman's own, and community items by
   Cortu, MRT, MatCreator, Rehman Polanski and wolgade, from the [asset packs](https://static.makehumancommunity.org/assets/assetpacks.html).
+- The threads and grain of both mods' clothes: made with [tools/clothes_weave.py](tools/clothes_weave.py) from fabric and leather photographs
+  of [Poly Haven](https://polyhaven.com/textures/fabric) (CC0).
 
 ## In the Extras mod only
 
