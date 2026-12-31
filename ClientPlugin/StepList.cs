@@ -42,7 +42,11 @@ namespace CharacterCreator
 		public override void Update()
 		{
 			base.Update();
-			if (m_steppedAt.HasValue && Environment.TickCount - m_steppedAt.Value > Pause)
+			if (!m_steppedAt.HasValue)
+				return;
+			if (HasFocus && (MyInput.Static.IsKeyPress(MyKeys.Down) || MyInput.Static.IsKeyPress(MyKeys.Up)))
+				m_steppedAt = Environment.TickCount;        // held: at the list's end, or before the key repeats
+			else if (Environment.TickCount - m_steppedAt.Value > Pause)
 				Settle();
 		}
 
