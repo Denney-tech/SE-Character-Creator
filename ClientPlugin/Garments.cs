@@ -34,11 +34,11 @@ namespace CharacterCreator
 		/// Moves the points of cloth (faces, in the numbers of pos) out until each has its room to the skin; skin further away than reach
 		/// doesn't count. The neighbours share each push, so no spikes appear. ends: the skin is another piece of cloth, and what is
 		/// beside its edge, not over it, stays where it is. twins: for each point those of the cloth's other layers there, which are
-		/// pushed as far as it is.
+		/// pushed as far as it is. gives: how much of a push each point takes, 0 for what is stiff.
 		/// </summary>
-		public static void KeepOff(List<int> cloth, IList<int> skin, Vector3[] pos, Func<int, float> room, float reach, bool ends = false, Func<int, int[]> twins = null)
+		public static void KeepOff(List<int> cloth, IList<int> skin, Vector3[] pos, Func<int, float> room, float reach, bool ends = false, Func<int, int[]> twins = null, Func<int, float> gives = null)
 		{
-			new Fitting(cloth, skin) { Ends = ends, Twins = twins }.Push(pos, room, reach);
+			new Fitting(cloth, skin) { Ends = ends, Twins = twins, Gives = gives }.Push(pos, room, reach);
 		}
 
 		/// <summary>Draws the points of cloth in until each is beneath what goes over it, as trousers are tucked into a boot. The neighbours share each move.</summary>
@@ -203,6 +203,7 @@ namespace CharacterCreator
 			public bool Ends;
 			public bool Beneath;       // the cloth belongs under the other surface, not over it
 			public Func<int, int[]> Twins;
+			public Func<int, float> Gives;
 
 			readonly Surface m_cloth;
 			readonly Surface m_skin;
@@ -281,6 +282,14 @@ namespace CharacterCreator
 					push[i] = by;
 			}
 
+			void Hold(Vector3[] push)
+			{
+				if (Gives == null)
+					return;
+				for (int i = 0; i < push.Length; i++)
+					push[i] *= Gives(m_cloth.From(i));
+			}
+
 			void Push(float[] gap, float reach)
 			{
 				int count = gap.Length;
@@ -301,6 +310,7 @@ namespace CharacterCreator
 					if (!any)
 						break;
 					Together(push);
+					Hold(push);
 					Share(push);
 					for (int i = 0; i < count; i++)
 						m_cloth.Points[i] += push[i];
@@ -381,6 +391,7 @@ namespace CharacterCreator
 						if (next[i].LengthSquared() < needed[i].LengthSquared())
 							next[i] = needed[i];
 					}
+					Hold(next);
 					Array.Copy(next, push, push.Length);
 				}
 			}

@@ -81,6 +81,20 @@ namespace CharacterCreator
 			return Fill(skin) ? new Drape(axis, low, full, skin) : null;
 		}
 
+		/// <summary>The faces' sides (both points in one number), each with how many faces share it.</summary>
+		public static Dictionary<long, int> Sides(List<int> faces)
+		{
+			var sides = new Dictionary<long, int>();
+			for (int i = 0; i < faces.Count; i++)
+			{
+				int a = faces[i], b = faces[i % 3 == 2 ? i - 2 : i + 1];
+				long side = ((long)Math.Min(a, b) << 32) | (uint)Math.Max(a, b);
+				sides.TryGetValue(side, out int n);
+				sides[side] = n + 1;
+			}
+			return sides;
+		}
+
 		/// <summary>The points at an edge, or fewer than width points from one.</summary>
 		public static HashSet<int> Rim(List<int> faces, int width)
 		{
@@ -184,20 +198,6 @@ namespace CharacterCreator
 				foreach (KeyValuePair<int, Vector3> n in next)
 					at[first + n.Key] = n.Value;
 			}
-		}
-
-		/// <summary>The faces' sides (both points in one number), each with how many faces share it.</summary>
-		static Dictionary<long, int> Sides(List<int> faces)
-		{
-			var sides = new Dictionary<long, int>();
-			for (int i = 0; i < faces.Count; i++)
-			{
-				int a = faces[i], b = faces[i % 3 == 2 ? i - 2 : i + 1];
-				long side = ((long)Math.Min(a, b) << 32) | (uint)Math.Max(a, b);
-				sides.TryGetValue(side, out int n);
-				sides[side] = n + 1;
-			}
-			return sides;
 		}
 
 		/// <summary>What each of these points is joined to; one at an edge only to its neighbours there, so an edge keeps its line.</summary>
