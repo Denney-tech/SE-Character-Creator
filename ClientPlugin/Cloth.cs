@@ -32,6 +32,9 @@ namespace CharacterCreator
 		const float Reach = 0.05f;          // m: skin further away has nothing to do with a piece
 		const float Apart = 0.003f;         // m between two pieces worn over each other
 		const float SoleGives = 0.04f;      // m: from the ground up to here a shoe comes to follow the foot's height
+		const float SockFrom = 0.02f;       // m: a sock starts in its shoe, between this and the ankle ...
+		const float SockTo = 0.12f;         // m: ... and ends on the leg, over this ...
+		const float SockTop = 0.35f;        // m: ... and under this
 		const float OpeningWidth = 0.02f;   // m: ... further than this from its opening ...
 		const float OpeningFade = 0.025f;   // ... and by this much more it is as stiff as it gets
 		const float UnderReach = 0.025f;    // m: a piece worn beneath, further away than this, is not in the way
@@ -198,6 +201,32 @@ namespace CharacterCreator
 					Garments.KeepOff(faces, beneath, at, p => SheetsApart, UnderReach, ends: true, gives: p => gives[p - first]);
 				if (i + 1 < sheets.Count)
 					beneath.AddRange(Garments.Outside(faces, skin, at, Reach));
+			}
+			if (Array.TrueForAll(gives, g => g >= 1))
+				return;
+
+			// Where a shoe is stiff the sock in it gives way.
+			List<bool> isSock = sheets.ConvertAll(s =>
+			{
+				float low = float.MaxValue;
+				float high = float.MinValue;
+				foreach (int p in s)
+				{
+					low = Math.Min(low, at[first + p].Y);
+					high = Math.Max(high, at[first + p].Y);
+				}
+				return low > SockFrom && low < Ankle && high > SockTo && high < SockTop;
+			});
+			var over = new List<int>();
+			for (int i = 0; i < sheets.Count; i++)
+			{
+				if (!isSock[i])
+					over.AddRange(Garments.Outside(sheets[i].ConvertAll(p => first + p), skin, at, Reach));
+			}
+			for (int i = 0; i < sheets.Count; i++)
+			{
+				if (isSock[i])
+					Garments.Tuck(sheets[i].ConvertAll(p => first + p), over, at, SheetsApart, UnderReach);
 			}
 		}
 
