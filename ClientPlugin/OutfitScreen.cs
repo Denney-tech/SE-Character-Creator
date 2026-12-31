@@ -102,7 +102,13 @@ namespace CharacterCreator
 		{
 			var names = new List<string>(m_appearance.OutfitsOf(m_kit.Name).Keys);
 			int i = (int)m_picker.GetSelectedKey() - 1;
-			if (i < 0 || i >= names.Count || names[i] == m_selected)
+			if (i < 0)
+			{
+				m_selected = null;          // "(custom)": nothing to delete
+				m_deleteButton.Enabled = false;
+				return;
+			}
+			if (i >= names.Count || names[i] == m_selected)
 				return;
 			m_selected = names[i];
 			Wear(m_appearance.OutfitsOf(m_kit.Name)[m_selected]);
