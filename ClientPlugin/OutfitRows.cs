@@ -29,12 +29,14 @@ namespace CharacterCreator
 		readonly bool m_suitAllowed;
 		readonly Action m_changed;
 		readonly Vector2 m_middle;
+		readonly CharacterPanel m_view;
 		readonly List<Row> m_rows = new List<Row>();
 		MyGuiControlCombobox m_suit;
 		MyGuiControlLabel m_note;
 
-		/// <summary>suitAllowed: whether the space suit may be put on or taken off here. middle: where a piece's colours open, on the screen.</summary>
-		public OutfitRows(Kit kit, Outfit outfit, bool suitAllowed, Action changed, Vector2 middle)
+		/// <summary>suitAllowed: whether the space suit may be put on or taken off here. middle: where a piece's colours open, on the screen. view: shows the character
+		/// behind them, if the screen does.</summary>
+		internal OutfitRows(Kit kit, Outfit outfit, bool suitAllowed, Action changed, Vector2 middle, CharacterPanel view = null)
 		{
 			m_kit = kit;
 			m_clothes = Bodies.ClothesFor(kit);
@@ -42,6 +44,7 @@ namespace CharacterCreator
 			m_suitAllowed = suitAllowed;
 			m_changed = changed;
 			m_middle = middle;
+			m_view = view;
 			var bySlot = new Dictionary<string, List<Clothes.Piece>>(StringComparer.OrdinalIgnoreCase);
 			foreach (Clothes.Piece p in m_clothes.Pieces)
 			{
@@ -169,7 +172,7 @@ namespace CharacterCreator
 		void Colour(Row row)
 		{
 			if (row.Worn > 0)
-				MyGuiSandbox.AddScreen(new ColourScreen(m_middle, row.Pieces[row.Worn - 1], m_outfit, Changed));
+				MyGuiSandbox.AddScreen(new ColourScreen(m_middle, row.Pieces[row.Worn - 1], m_outfit, Changed, m_view));
 		}
 
 		void Changed()

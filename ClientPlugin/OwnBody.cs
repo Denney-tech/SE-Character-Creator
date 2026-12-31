@@ -139,7 +139,7 @@ namespace CharacterCreator
 			}
 		}
 
-		/// <summary>The colours clothes can take over from a character: its suit's, and its faction's two.</summary>
+		/// <summary>The colours clothes can take over from a character: its suit's, and its faction's.</summary>
 		public static Dye.Colours ColoursOf(MyCharacter character)
 		{
 			var colours = default(Dye.Colours);
@@ -148,10 +148,7 @@ namespace CharacterCreator
 			colours.Suit = Rgb(character.ColorMask);
 			MyFaction faction = MySession.Static?.Factions?.GetPlayerFaction(character.GetPlayerIdentityId());
 			if (faction != null)
-			{
 				colours.Faction = Rgb(faction.CustomColor);
-				colours.FactionIcon = Rgb(faction.IconColor);
-			}
 			return colours;
 
 			int Rgb(Vector3 mask)

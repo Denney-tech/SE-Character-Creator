@@ -16,7 +16,6 @@ namespace CharacterCreator
 	{
 		public const string Suit = "suit";
 		public const string Faction = "faction";
-		public const string FactionIcon = "faction-icon";
 
 		/// <summary>The colours leather comes in. Names are saved with outfits: only add, never rename.</summary>
 		public static readonly Tone[] Leathers =
@@ -51,7 +50,7 @@ namespace CharacterCreator
 				colour = new Paint { Rgb = tone.Rgb, IsMetal = zone.Kind != Clothes.KindLeather };
 				return true;
 			}
-			int? rgb = !cloth ? null : choice == Suit ? own.Suit : choice == Faction ? own.Faction : choice == FactionIcon ? own.FactionIcon : Parse(choice);
+			int? rgb = !cloth ? null : choice == Suit ? own.Suit : choice == Faction ? own.Faction : Parse(choice);
 			colour.Rgb = rgb ?? 0;
 			return rgb.HasValue;
 		}
@@ -209,7 +208,6 @@ namespace CharacterCreator
 		{
 			public int? Suit;
 			public int? Faction;
-			public int? FactionIcon;
 		}
 
 		/// <summary>A named colour.</summary>

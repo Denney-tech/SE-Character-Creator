@@ -9,40 +9,44 @@ using VRageMath;
 namespace CharacterCreator
 {
 	/// <summary>
-	/// The colours of one piece of clothing, over the screen it is chosen on: a list for each of its zones, and sliders to mix a
-	/// colour for the one chosen last. The outfit changes at once, and whoever opened this is told when the controls come to rest.
+	/// The colours of one piece of clothing, over the screen it is chosen on: for each of its zones a list, and sliders of its own to
+	/// mix a colour where any will do. The outfit changes at once, and whoever opened this is told when the controls come to rest.
 	/// </summary>
 	public sealed class ColourScreen : MyGuiScreenBase
 	{
 		const float Left = 0.035f;
 		const float Top = 0.085f;
-		const float RowHeight = 0.048f;
+		const float RowHeight = 0.045f;
+		const float SliderHeight = 0.034f;
+		const float Between = 0.012f;
 		const float ListAt = 0.15f;
 		const float ListWidth = 0.2f;
 		const int RestMilliseconds = 200;
 		const string Own = "own";
 		const string Made = "";
 
+		static readonly string[] s_labels = { "Hue", "Saturation", "Brightness" };
+
 		readonly Clothes.Piece m_piece;
 		readonly Outfit m_outfit;
 		readonly Action m_changed;
+		readonly CharacterPanel m_view;
 		readonly Dye.Colours m_colours;
 		readonly List<Row> m_rows = new List<Row>();
-		readonly NumberSlider[] m_sliders = new NumberSlider[3];
-		readonly MyGuiControlLabel[] m_numbers = new MyGuiControlLabel[3];
-		MyGuiControlLabel m_mixing;
-		Row m_mixed;            // whose colour the sliders are
 		bool m_filling;
 		int? m_changedAt;
 
-		internal ColourScreen(Vector2 middle, Clothes.Piece piece, Outfit outfit, Action changed)
-			: base(middle, MyGuiConstants.SCREEN_BACKGROUND_COLOR, new Vector2(0.46f, Top + ((piece.Zones.Count + 4) * RowHeight) + 0.1f))
+		/// <summary>view: the screen below, when it shows the character, which can then be turned and zoomed from here too.</summary>
+		internal ColourScreen(Vector2 middle, Clothes.Piece piece, Outfit outfit, Action changed, CharacterPanel view = null)
+			: base(middle, MyGuiConstants.SCREEN_BACKGROUND_COLOR, new Vector2(0.46f, Top + Height(piece) + 0.09f))
 		{
 			m_piece = piece;
 			m_outfit = outfit;
 			m_changed = changed;
+			m_view = view;
 			m_colours = OwnBody.ColoursOf(MySession.Static?.LocalCharacter);
 			CanHideOthers = false;
+
 			// The game draws what is under a screen that has the focus only if it fades it, and what is under this one draws the
 			// character. The fade can't be seen: it would change the colours.
 			EnabledBackgroundFade = true;
@@ -58,6 +62,12 @@ namespace CharacterCreator
 			if (m_changedAt.HasValue && Environment.TickCount - m_changedAt.Value > RestMilliseconds && !VRage.Input.MyInput.Static.IsLeftMousePressed())
 				Settle();
 			return base.Update(hasFocus);
+		}
+
+		public override void HandleInput(bool receivedFocusInThisUpdate)
+		{
+			base.HandleInput(receivedFocusInThisUpdate);
+			m_view?.Watch(!IsMouseOver() && m_lastHandlingControl == null);
 		}
 
 		public override void RecreateControls(bool constructor)
@@ -81,25 +91,24 @@ namespace CharacterCreator
 				row.Box = new ColourBox(new Vector2(corner.X + ListAt + ListWidth + 0.012f, y), new Vector2(0.03f, 0.03f));
 				Controls.Add(row.List);
 				Controls.Add(row.Box);
+				y += RowHeight;
+				for (int i = 0; i < 3 && IsMixed(zone); i++)
+				{
+					float scale = i == 0 ? 1 : 100;
+					Controls.Add(new MyGuiControlLabel(new Vector2(corner.X + Left + 0.015f, y), text: s_labels[i], textScale: 0.7f));
+					row.Sliders[i] = new NumberSlider(new Vector2(corner.X + ListAt, y), 0, i == 0 ? 360 : 1, ListWidth, 0, whole: false, label: zone.Label + ": " + s_labels[i], shown: v => v * scale, value: n => n / scale)
+					{
+						ValueChanged = s => Mix(row),
+					};
+					row.Numbers[i] = new MyGuiControlLabel(new Vector2(corner.X + ListAt + ListWidth + 0.055f, y), text: string.Empty, textScale: 0.7f, originAlign: MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
+					Controls.Add(row.Sliders[i]);
+					Controls.Add(row.Numbers[i]);
+					y += SliderHeight;
+				}
+				y += Between;
 				m_rows.Add(row);
 				Show(row);
-				y += RowHeight;
 			}
-			m_mixing = new MyGuiControlLabel(new Vector2(corner.X + Left, y), text: string.Empty, textScale: 0.7f);
-			Controls.Add(m_mixing);
-			y += 0.8f * RowHeight;
-			string[] labels = { "Hue", "Saturation", "Brightness" };
-			for (int i = 0; i < 3; i++)
-			{
-				float scale = i == 0 ? 1 : 100;
-				Controls.Add(new MyGuiControlLabel(new Vector2(corner.X + Left, y), text: labels[i]));
-				m_sliders[i] = new NumberSlider(new Vector2(corner.X + ListAt, y), 0, i == 0 ? 360 : 1, ListWidth, 0, whole: false, label: labels[i], shown: v => v * scale, value: n => n / scale) { ValueChanged = s => Mix() };
-				m_numbers[i] = new MyGuiControlLabel(new Vector2(corner.X + ListAt + ListWidth + 0.055f, y), text: string.Empty, originAlign: MyGuiDrawAlignEnum.HORISONTAL_RIGHT_AND_VERTICAL_CENTER);
-				Controls.Add(m_sliders[i]);
-				Controls.Add(m_numbers[i]);
-				y += 0.8f * RowHeight;
-			}
-			TakeUp(m_rows.Find(r => Chosen(r) == Own));
 			float bottom = -corner.Y - 0.05f;
 			Controls.Add(CharacterPanel.Button(new Vector2(-0.1f, bottom), "Done", null, b => CloseScreen()));
 			Controls.Add(CharacterPanel.Button(new Vector2(0.1f, bottom), "As made", "Every part in the colour it came in", b => Reset()));
@@ -112,16 +121,26 @@ namespace CharacterCreator
 			base.OnClosed();
 		}
 
+		/// <summary>Whether a zone can have any colour, so gets sliders. Leather and bare metal come in their tones only.</summary>
+		static bool IsMixed(Clothes.Zone zone) => zone.Kind == Clothes.KindCloth || zone.Kind == Clothes.KindPlate;
+
+		static float Height(Clothes.Piece piece)
+		{
+			float height = 0;
+			foreach (Clothes.Zone zone in piece.Zones)
+				height += RowHeight + Between + (IsMixed(zone) ? 3 * SliderHeight : 0);
+			return height;
+		}
+
 		/// <summary>What the list of a zone offers: what is saved for it (see Dye), and its name.</summary>
 		static List<KeyValuePair<string, string>> ChoicesFor(Clothes.Zone zone)
 		{
 			var all = new List<KeyValuePair<string, string>> { Choice(Made, "As made") };
-			if (zone.Kind == Clothes.KindCloth || zone.Kind == Clothes.KindPlate)
+			if (IsMixed(zone))
 			{
-				all.Add(Choice(Own, "Mix a colour"));
+				all.Add(Choice(Own, "Mixed below"));
 				all.Add(Choice(Dye.Suit, "My suit's colour"));
 				all.Add(Choice(Dye.Faction, "My faction's colour"));
-				all.Add(Choice(Dye.FactionIcon, "My faction's icon colour"));
 			}
 			if (zone.Kind != Clothes.KindCloth)
 			{
@@ -133,59 +152,48 @@ namespace CharacterCreator
 			KeyValuePair<string, string> Choice(string saved, string label) => new KeyValuePair<string, string>(saved, label);
 		}
 
-		static string Chosen(Row row) => row.Choices[(int)row.List.GetSelectedKey()].Key;
-
 		/// <summary>The colour a zone has now: the one chosen, or its own.</summary>
 		int Now(Row row) => Dye.Resolve(row.Zone, m_outfit.Colour(m_piece.Id, row.Zone.Id), m_colours, out Dye.Paint p) ? p.Rgb : row.Zone.Colour;
 
-		void Show(Row row)
+		/// <summary>Shows a zone's colour, on its sliders too unless it comes from them: black has no hue to show.</summary>
+		void Show(Row row, bool mixing = false)
 		{
 			int rgb = Now(row);
 			row.Box.Colour = new[] { (rgb >> 16) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f };
+			if (row.Sliders[0] == null)
+				return;
+			if (!mixing)
+			{
+				m_filling = true;
+				Paint.Hsb(rgb, out float hue, out float saturation, out float brightness);
+				row.Sliders[0].Value = hue;
+				row.Sliders[1].Value = saturation;
+				row.Sliders[2].Value = brightness;
+				m_filling = false;
+			}
+			row.Numbers[0].Text = (int)Math.Round(row.Sliders[0].Value) + "\u00B0";
+			row.Numbers[1].Text = (int)Math.Round(100 * row.Sliders[1].Value) + "%";
+			row.Numbers[2].Text = (int)Math.Round(100 * row.Sliders[2].Value) + "%";
 		}
 
 		void Pick(Row row)
 		{
-			string choice = Chosen(row);
+			string choice = row.Choices[(int)row.List.GetSelectedKey()].Key;
 			if (choice == Own)
 				choice = Dye.Write(Now(row));       // starts from what it is
 			m_outfit.SetColour(m_piece.Id, row.Zone.Id, choice == Made ? null : choice);
 			Show(row);
-			TakeUp(Chosen(row) == Own ? row : m_mixed == row ? m_rows.Find(r => Chosen(r) == Own) : m_mixed);
 			m_changedAt = Environment.TickCount;
 		}
 
-		/// <summary>Gives the sliders to a zone; null: there is none to mix for.</summary>
-		void TakeUp(Row row)
+		void Mix(Row row)
 		{
-			m_mixed = row;
-			m_mixing.Text = row != null ? "Colour of: " + row.Zone.Label : m_rows.Exists(r => r.Choices.Exists(c => c.Key == Own)) ? "Choose \"Mix a colour\" to use the sliders." : string.Empty;
-			m_filling = true;
-			Paint.Hsb(row == null ? 0 : Now(row), out float hue, out float saturation, out float brightness);
-			var values = new[] { hue, saturation, brightness };
-			for (int i = 0; i < 3; i++)
-			{
-				m_sliders[i].Enabled = row != null;
-				m_sliders[i].Value = values[i];
-			}
-			m_filling = false;
-			ShowNumbers();
-		}
-
-		void ShowNumbers()
-		{
-			for (int i = 0; i < 3; i++)
-				m_numbers[i].Text = m_mixed == null ? string.Empty : i == 0 ? (int)Math.Round(m_sliders[i].Value) + "\u00B0" : (int)Math.Round(100 * m_sliders[i].Value) + "%";
-		}
-
-		void Mix()
-		{
-			if (m_filling || m_mixed == null)
+			if (m_filling)
 				return;
-			Paint.Rgb(m_sliders[0].Value, m_sliders[1].Value, m_sliders[2].Value, out float r, out float g, out float b);
-			m_outfit.SetColour(m_piece.Id, m_mixed.Zone.Id, Dye.Write(((int)Math.Round(255 * r) << 16) | ((int)Math.Round(255 * g) << 8) | (int)Math.Round(255 * b)));
-			Show(m_mixed);
-			ShowNumbers();
+			Paint.Rgb(row.Sliders[0].Value, row.Sliders[1].Value, row.Sliders[2].Value, out float r, out float g, out float b);
+			m_outfit.SetColour(m_piece.Id, row.Zone.Id, Dye.Write(((int)Math.Round(255 * r) << 16) | ((int)Math.Round(255 * g) << 8) | (int)Math.Round(255 * b)));
+			row.List.SelectItemByKey(row.Choices.FindIndex(c => c.Key == Own), sendEvent: false);
+			Show(row, mixing: true);
 			m_changedAt = Environment.TickCount;
 		}
 
@@ -197,7 +205,6 @@ namespace CharacterCreator
 				row.List.SelectItemByKey(0, sendEvent: false);
 				Show(row);
 			}
-			TakeUp(null);
 			m_changedAt = Environment.TickCount;
 		}
 
@@ -211,6 +218,8 @@ namespace CharacterCreator
 
 		sealed class Row
 		{
+			public readonly NumberSlider[] Sliders = new NumberSlider[3];       // null: this zone has none
+			public readonly MyGuiControlLabel[] Numbers = new MyGuiControlLabel[3];
 			public Clothes.Zone Zone;
 			public List<KeyValuePair<string, string>> Choices;
 			public StepList List;

@@ -74,11 +74,7 @@ namespace CharacterCreator
 		public override void HandleInput(bool receivedFocusInThisUpdate)
 		{
 			base.HandleInput(receivedFocusInThisUpdate);
-			bool beside = !IsMouseOver() && m_lastHandlingControl == null;
-			s_turner(m_below)?.Update(!beside);
-			int wheel = MyInput.Static.DeltaMouseScrollWheelValue();
-			if (beside && wheel != 0)
-				Camera.Wanted = MathHelper.Clamp(Camera.Wanted + (Math.Sign(wheel) * Closeup.WheelStep), 0, 1);
+			Watch(!IsMouseOver() && m_lastHandlingControl == null);
 		}
 
 		internal static MyGuiControlButton Button(Vector2 at, string text, string tip, Action<MyGuiControlButton> click, MyGuiControlButtonStyleEnum style = MyGuiControlButtonStyleEnum.Default) =>
@@ -120,6 +116,15 @@ namespace CharacterCreator
 				Tell(title, "Your choice could not be saved:\n" + e.Message);
 				return false;
 			}
+		}
+
+		/// <summary>Turns and zooms the character by the mouse, if that is beside whatever window is on top. That window calls it, once a frame.</summary>
+		internal void Watch(bool beside)
+		{
+			s_turner(m_below)?.Update(!beside);
+			int wheel = MyInput.Static.DeltaMouseScrollWheelValue();
+			if (beside && wheel != 0)
+				Camera.Wanted = MathHelper.Clamp(Camera.Wanted + (Math.Sign(wheel) * Closeup.WheelStep), 0, 1);
 		}
 
 		protected override void OnClosed()
