@@ -1,5 +1,5 @@
 """The clothes of the Extras mod (see tools/clothes.py and tools/clothes_items.py). Every item is under CC BY; each has a line in CREDITS."""
-from clothes_items import BOTH, HIGH, JACKET, LEGS, MEN, PLATES, SHIRT, SHOES, TUCKED, WOMEN, table
+from clothes_items import BOTH, COAT, HIGH, JACKET, LEGS, MEN, PLATES, SHIRT, SHOES, TUCKED, WOMEN, table
 
 # the curved seams on the jeans' back pockets, which look like a maker's mark (see mended in tools/clothes.py)
 TIGHT = (
@@ -28,8 +28,8 @@ CLOTHES = table((
     ("x.dress-cocktail", "punkduck_black_cocktail_dress", "Cocktail dress", "Top Bottoms", LEGS, WOMEN, {"loose": 1}),
     ("x.coveralls", "elvs_male_coveralls_1", "Mechanic's coveralls", "Top Bottoms", LEGS, MEN, {"colour": (21, 24, 52)}),
     ("x.suit-m", "mindfront_m_suit_01", "Dark suit", "Top Bottoms", LEGS, MEN),
-    ("x.coat-winter", "punkduck_winter_coat", "Winter coat", "Coat", JACKET, WOMEN, {"loose": 1}),
-    ("x.cardigan", "mindfront_cardigan_long_open_front", "Long cardigan", "Coat", JACKET, WOMEN, {"loose": 1}),
+    ("x.coat-winter", "punkduck_winter_coat", "Winter coat", "Coat", COAT, WOMEN, {"loose": 1}),
+    ("x.cardigan", "mindfront_cardigan_long_open_front", "Long cardigan", "Coat", COAT, WOMEN, {"loose": 1}),
     ("x.vest-m", "mindfront_tactical_vest_male", "Tactical vest", "Armour", PLATES, MEN),
     ("x.vest", "mindfront_tactical_vest_female", "Tactical vest", "Armour", PLATES, WOMEN),
     ("x.shoes-running", "punkduck_running_shoes_01", "Running shoes", "Boots", SHOES, BOTH, {"gloss": 0.35}),

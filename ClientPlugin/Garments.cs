@@ -91,10 +91,11 @@ namespace CharacterCreator
 
 		/// <summary>
 		/// The points of under that over hides: just beneath it, facing the same way, and further than margin from any edge of it, so
-		/// nothing shows that can be seen in at a neck, a sleeve or a hem. bothSides: whichever way it faces, as cloth with a lining does.
+		/// nothing shows that can be seen in at a neck, a sleeve or a hem. bothSides: whichever way it faces, as cloth with a lining does. through:
+		/// how far it may come out of it and still be hidden, as toes in a stiff shoe may.
 		/// </summary>
-		public static HashSet<int> Covered(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin, bool bothSides = false) =>
-			Under(under, over, at, reach, margin, (hit, normal) => hit.Height <= Touching && (bothSides || Vector3.Dot(hit.Normal, normal) >= 0));
+		public static HashSet<int> Covered(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin, bool bothSides = false, float through = Touching) =>
+			Under(under, over, at, reach, margin, (hit, normal) => hit.Height <= through && (bothSides || Vector3.Dot(hit.Normal, normal) >= 0));
 
 		static HashSet<int> Under(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin, Func<Hit, Vector3, bool> hides)
 		{

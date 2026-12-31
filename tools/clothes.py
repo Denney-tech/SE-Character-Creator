@@ -47,6 +47,14 @@ MAX_FACES = 14000          # triangles; a heavier piece is thinned to this
 COARSE = 0.030             # m: longer sides are halved, so a piece can bend round a body
 NEAR = 16                  # places on the skin a point takes its bones from
 EVENED = 60                # rounds of evening out the bones of loose cloth
+LOW = 0.045                # m: trousers whose legs part further than this under the groin are raised there ...
+EVEN = 18                  # rounds of evening out what that draws together
+SEAM = 0.03                # ... to this far under it
+INNER = 0.085              # m from the middle: as far out as that reaches
+HANGS = 0.35               # m: ... and down the legs
+UPPER = 0.04               # m over the ground: how far up a shoe its sole's levelling reaches
+CAP = 0.008                # m between the toes and the tip of a shoe
+THIN = 0.006               # m: the least sole
 LARGEST = 1024             # px; see tools/textures.py
 FIELDS = {"normal": "normalmapTexture", "ao": "aomapTexture"}
 
@@ -86,6 +94,10 @@ class Ground:
         pos, _, parts, _, order, _ = kit.read_model(os.path.join(folder, "Template.mwm"), tempfile.mkdtemp())
         weights = kit.read_model.weights
         source, _ = cage.skin_used(folder)
+        skin = self.points[:cage.BODY]
+        middle = skin[(np.abs(skin[:, 0]) < 0.004) & (skin[:, 1] > 0.5)]
+        self.groin = middle[:, 1].min()
+        self.body = cKDTree(skin)
         self.order = extras.fnv(" ".join(map(str, source)))
         own = np.unique(np.concatenate([np.asarray(i) for n, i in parts if n.startswith("CC_Body_") or n == "CC_Head_Skin"]))
         s, first = np.unique(source[own], return_index=True)
@@ -160,6 +172,9 @@ def piece(item, clothes, ground):
         tie = tie[tri[k]].reshape(len(thin), 9)
         share = (share[tri[k]] * w[:, :, None]).reshape(len(thin), 9)
         at, faces, uvs = thin, thin_faces, thin_uvs
+    slots = item["slots"].split()
+    if "Bottoms" in slots and "Boots" not in slots and not item.get("loose"):
+        at, tie, share = raised(item, at, tie, share, faces[:, :, 0], ground)
     for _ in range(3):
         at, tie, share, faces, uvs = finer(at, tie, share, faces, uvs)
     places, first, same = np.unique(np.round(at, 5), axis=0, return_index=True, return_inverse=True)     # points at one place are one
@@ -169,7 +184,77 @@ def piece(item, clothes, ground):
     faces = one_way(at[first], faces)
     kept, again = np.unique(faces[:, :, 0], return_inverse=True)
     faces = np.stack([again.reshape(-1, 3), faces[:, :, 1]], 2)
+    if "Boots" in slots:
+        shoe = at[first[kept]]
+        at[first[kept]] = level(capped(shoe, ground))
     return at[first][kept], tie[first][kept], share[first][kept], faces, uvs, before
+
+
+def raised(item, at, tie, share, tri, ground):
+    """Trousers with their crotch far under the groin, as made for another body, get it raised: the cloth between the legs is drawn up, and
+    what moved is tied to the skin it has come to."""
+    e = np.concatenate([tri[:, :2], tri[:, 1:], tri[:, [2, 0]]])
+    a, b = at[e[:, 0]], at[e[:, 1]]
+    joins = a[:, 0] * b[:, 0] <= 0
+    seam = np.minimum(a[joins, 1], b[joins, 1]).min()
+    if ground.groin - seam < LOW:
+        return at, tie, share
+    goal, top = ground.groin - SEAM, ground.groin + 0.06
+    y = at[:, 1]
+    lift = np.where(y < seam, (goal - seam) * np.clip((y - seam + HANGS) / HANGS, 0, 1) ** 2, (goal - seam) * np.clip((top - y) / (top - seam), 0, 1))
+    side = np.clip((INNER - np.abs(at[:, 0])) / (INNER - 0.01), 0, 1)
+    lift = lift * side * side * (3 - 2 * side)
+    at = at.copy()
+    at[:, 1] += lift
+    _, one, same = np.unique(np.round(at - np.c_[0 * lift, lift, 0 * lift], 5), axis=0, return_index=True, return_inverse=True)
+    same = same.reshape(-1)
+    pairs = np.unique(np.concatenate([same[e], same[e[:, ::-1]]]), axis=0)      # what was drawn together is evened out, or it would fold
+    links = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(len(one), len(one))).tocsr()
+    links = diags(1 / np.maximum(np.asarray(links.sum(1)).ravel(), 1)) @ links
+    p = at[one]
+    even = 0.6 * (np.clip(lift[one] / 0.02, 0, 1) * np.clip((0.22 - np.abs(p[:, 1] - goal)) / 0.19, 0, 1) ** 2)[:, None]
+    for _ in range(EVEN):
+        p = p + even * (links @ p - p)
+    at = p[same]
+    much = np.clip(lift / 0.03, 0, 1)[:, None]
+    d, near = ground.body.query(at, 4)
+    w = np.exp(-(d ** 2 - d[:, :1] ** 2) / (2 * (0.5 * d[:, :1] + 0.005) ** 2))
+    w /= w.sum(1)[:, None]
+    print("  %-22s crotch raised %.0f mm" % (item["id"], 1000 * (goal - seam)), flush=True)
+    return at, np.concatenate([tie, near], 1), np.concatenate([share * (1 - much), w * much], 1)
+
+
+def capped(at, ground):
+    """Shoes shorter than the foot, as made for one on a high heel, are drawn out in front to go round the toes."""
+    at = at.copy()
+    body = ground.points[:cage.BODY]
+    for sign in (1, -1):
+        foot = body[(body[:, 0] * sign > 0) & (body[:, 1] < 0.12), 2]
+        mine = (at[:, 0] * sign > 0) & (at[:, 1] < 0.12)
+        start = foot.max() - 0.45 * np.ptp(foot)            # the toes point to -z
+        front = at[mine, 2].min()
+        grow = (start - foot.min() + CAP) / (start - front)
+        if grow > 1:
+            at[mine, 2] = np.where(at[mine, 2] < start, start - (start - at[mine, 2]) * grow, at[mine, 2])
+    return at
+
+
+def level(at):
+    """Shoes with their soles flat on the ground: the heel's underside is brought to the height of the ball's, or both under the foot."""
+    at = at.copy()
+    for foot in (at[:, 0] > 0, at[:, 0] < 0):
+        low = foot & (at[:, 1] < UPPER)
+        z = at[low, 2]
+        back, long_ = z.max(), z.max() - z.min()            # the toes point to -z
+        along = (back - at[:, 2]) / long_
+        parts = np.array([[-0.01, 0.05], [0.05, 0.1], [0.1, 0.15], [0.15, 0.22], [0.55, 0.8]])      # across the heel, and the ball
+        parts_y = [at[low & (along >= p) & (along < q), 1] for p, q in parts]
+        ground = min([np.percentile(y, 3) for y in parts_y] + [-THIN])
+        under = np.array([max(y.min(), ground) for y in parts_y])
+        tilt = np.interp(along, parts.mean(1), ground - under)
+        at[low, 1] += (tilt * np.clip((UPPER - at[:, 1]) / UPPER, 0, 1))[low]
+        at[low, 1] = np.maximum(at[low, 1], ground)
+    return at
 
 
 def one_way(at, faces):
@@ -405,7 +490,7 @@ def credit(path, items, credits):
     head = "Clothes"
     with open(path, encoding="utf-8") as fh:
         text = fh.read().split("\n" + head + "\n")[0].rstrip("\n")
-    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, their pictures made smaller and cut to what shows; the coveralls are in a plain colour, and the curved seams on the jeans' back pockets are taken out.", ""]
+    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, low crotches raised and soles made level, their pictures made smaller and cut to what shows; the coveralls are in a plain colour, and the curved seams on the jeans' back pockets are taken out.", ""]
     for i in items:
         title, author, page, licence, pack = credits[i["item"]]
         lines += ["%s: \"%s\" by %s, %s" % (i["label"], title, author, licence), "    %s" % page,

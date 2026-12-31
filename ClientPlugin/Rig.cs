@@ -65,6 +65,9 @@ namespace CharacterCreator
 		/// <summary>How far its bottom, what follows the pelvis itself, reaches below the pelvis' pivot.</summary>
 		public double SeatBottom = double.NaN;
 
+		/// <summary>Whether its clips are the game's man's.</summary>
+		public bool IsMale;
+
 		/// <summary>The model's long hair; null when it has none.</summary>
 		public HairShape Hair;
 
@@ -238,6 +241,7 @@ namespace CharacterCreator
 			if (model != null)
 			{
 				rig.LegProfiles = LimbProfile.Build(rig, model);
+				rig.IsMale = whose == Male;
 				rig.Hair = HairShape.Build(rig, model);
 			}
 			return rig;
@@ -323,6 +327,8 @@ namespace CharacterCreator
 			public double RadiusFore;
 			public double RadiusHand;
 			public double Reach;   // m: shoulder to palm, straight
+			public double WideElbow = double.NaN;  // m: from the body's middle to its side where the elbow hangs ...
+			public double WideHand = double.NaN;   // ... and where the hand does
 		}
 
 		public sealed class Leg

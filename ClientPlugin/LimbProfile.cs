@@ -47,7 +47,8 @@ namespace CharacterCreator
 		/// <summary>The legs' profiles and the arms' radii from the model's own mesh; null when it has no weights.</summary>
 		public static LimbProfile[] Build(Rig rig, MyModel model)
 		{
-			List<V3>[] byBone = VerticesByBone(rig, model);
+			var sides = new List<KeyValuePair<bool, V3>>();
+			List<V3>[] byBone = VerticesByBone(rig, model, sides);
 			if (byBone == null)
 				return null;
 			Seat(rig, byBone);
@@ -70,6 +71,11 @@ namespace CharacterCreator
 
 				// the hand is flat: a thinner sphere than its widest skin
 				arm.RadiusHand = MedianRadius(rig, arm.Palm, arm.Middle1, byBone[arm.Palm], 0.6);
+
+				double elbow = rig.BindPw[arm.Upperarm].Y - (rig.BindPw[arm.Forearm1] - rig.BindPw[arm.Upperarm]).Length;
+				double hand = rig.BindPw[arm.Upperarm].Y - arm.Reach;
+				arm.WideElbow = Wide(sides, elbow - 0.04, elbow + 0.04, loose: true);
+				arm.WideHand = Wide(sides, hand - 0.08, hand + 0.03, loose: false);
 			}
 			return legs.ToArray();
 		}
@@ -130,6 +136,18 @@ namespace CharacterCreator
 			rig.SeatBottom = byBone[rig.Pelvis].Count == 0 ? double.NaN : Percentile(byBone[rig.Pelvis].ConvertAll(v => pelvis.Y - v.Y), 0.95);
 		}
 
+		/// <summary>How far the body reaches to its sides between two heights, standing; loose: with loose cloth, which otherwise counts only where nothing else is.</summary>
+		static double Wide(List<KeyValuePair<bool, V3>> sides, double low, double high, bool loose)
+		{
+			var x = new List<double>();
+			foreach (KeyValuePair<bool, V3> s in sides)
+			{
+				if (s.Value.Y > low && s.Value.Y < high && (loose || !s.Key))
+					x.Add(Math.Abs(s.Value.X));
+			}
+			return x.Count > 0 ? Percentile(x, 0.98) : loose ? double.NaN : Wide(sides, low, high, loose: true);
+		}
+
 		static double Percentile(List<double> values, double share)
 		{
 			values.Sort();
@@ -186,8 +204,8 @@ namespace CharacterCreator
 		}
 
 		/// <summary>Each bone's vertices (bind pose), a vertex going to the bone with its largest weight. What hangs on a suit doesn't count,
-		/// nor does a skirt round the legs: they rest and touch as they would without it.</summary>
-		static List<V3>[] VerticesByBone(Rig rig, MyModel model)
+		/// nor does a skirt round the legs: they rest and touch as they would without it. sides gets all but the arms, with whether it is loose cloth.</summary>
+		static List<V3>[] VerticesByBone(Rig rig, MyModel model, List<KeyValuePair<bool, V3>> sides)
 		{
 			int triangles = model.GetTrianglesCount();
 			if (triangles <= 0)
@@ -210,16 +228,15 @@ namespace CharacterCreator
 			var spare = new List<KeyValuePair<int, V3>>();
 			for (int t = 0; t < triangles; t++)
 			{
-				if (apart.Exists(m => t >= m.TriStart && t < m.TriStart + m.TriCount))
-					continue;
+				bool gear = apart.Exists(m => t >= m.TriStart && t < m.TriStart + m.TriCount);
 				MyTriangle_BoneIndicesWeigths? blend = model.GetBoneIndicesWeights(t);
 				if (!blend.HasValue)
 					return null;
 				bool skirt = skirts.Exists(m => t >= m.TriStart && t < m.TriStart + m.TriCount);
 				MyTriangleVertexIndices tri = model.GetTriangle(t);
-				Add(tri.I0, blend.Value.Vertex0, skirt);
-				Add(tri.I1, blend.Value.Vertex1, skirt);
-				Add(tri.I2, blend.Value.Vertex2, skirt);
+				Add(tri.I0, blend.Value.Vertex0, skirt, gear);
+				Add(tri.I1, blend.Value.Vertex1, skirt, gear);
+				Add(tri.I2, blend.Value.Vertex2, skirt, gear);
 			}
 			foreach (int bone in seat)
 			{
@@ -228,7 +245,7 @@ namespace CharacterCreator
 			}
 			return any ? byBone : null;
 
-			void Add(int id, MyVertex_BoneIndicesWeights w, bool skirt)
+			void Add(int id, MyVertex_BoneIndicesWeights w, bool skirt, bool gear)
 			{
 				if (!seen.Add(id))
 					return;
@@ -243,7 +260,11 @@ namespace CharacterCreator
 					return;
 				int raw = k == 0 ? w.Indices.X : k == 1 ? w.Indices.Y : k == 2 ? w.Indices.Z : w.Indices.W;
 				int bone = skeleton != null && skeleton.Count > 0 ? (raw < skeleton.Count ? skeleton[raw] : -1) : raw;
-				if (bone < 0 || bone >= rig.Count || (skirt && legs.Contains(bone)))
+				if (bone < 0 || bone >= rig.Count)
+					return;
+				if (!Cloth.IsArm(rig.Names[bone]))
+					sides.Add(new KeyValuePair<bool, V3>(skirt, V3.From(model.GetVertex(id))));
+				if (gear || (skirt && legs.Contains(bone)))
 					return;
 				if (skirt && seat.Contains(bone))
 					spare.Add(new KeyValuePair<int, V3>(bone, V3.From(model.GetVertex(id))));
