@@ -122,7 +122,7 @@ namespace CharacterCreator
 
 		/// <summary>Where the baked model for these values and what is worn is, or would be.</summary>
 		public static string PathFor(Kit kit, IDictionary<string, float> values, Dress dress) =>
-			Path.Combine(CacheFolder, Baker.CacheName(kit, values, suit: dress.Suit, worn: dress.Worn));
+			Path.Combine(CacheFolder, Baker.CacheName(kit, values, suit: dress.Suit, worn: dress.Worn, emblems: dress.Emblems));
 
 		/// <summary>Bakes a model and paints its textures unless they are there already. Safe on any thread; throws when it fails.</summary>
 		public static void Make(Kit kit, IDictionary<string, float> values, Dress dress, string path, string what)
@@ -131,6 +131,7 @@ namespace CharacterCreator
 			{
 				List<Paint.Texture> textures = Paint.Plan(kit, values, TextureFolder);
 				textures.AddRange(Dye.Plan(dress.Worn, TextureFolder));
+				textures.AddRange(Emblem.Plan(dress.Emblems, TextureFolder));
 				lock (s_textures)
 					s_textures[path] = textures.ConvertAll(t => t.Path).ToArray();
 				var watch = Stopwatch.StartNew();
@@ -150,7 +151,7 @@ namespace CharacterCreator
 				// s_textures has it, or a drop could follow.
 				MyRenderProxy.PreloadTextures(textures.ConvertAll(t => t.Path), TextureType.ColorMetal);
 				if (!there)
-					Baker.Bake(kit, values, path, textures, suit: dress.Suit, worn: dress.Worn);
+					Baker.Bake(kit, values, path, textures, suit: dress.Suit, worn: dress.Worn, emblems: dress.Emblems);
 				if (!there || painted > 0)
 					MyLog.Default.WriteLine("CharacterCreator: made " + what + " in " + watch.ElapsedMilliseconds + " ms (" + painted + " textures in " + paint + " ms): " + path);
 			}

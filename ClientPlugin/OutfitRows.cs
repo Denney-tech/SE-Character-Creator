@@ -33,6 +33,7 @@ namespace CharacterCreator
 		readonly List<Row> m_rows = new List<Row>();
 		MyGuiControlCombobox m_suit;
 		MyGuiControlLabel m_note;
+		MyGuiControlLabel m_emblems;
 
 		/// <summary>suitAllowed: whether the space suit may be put on or taken off here. middle: where a piece's colours open, on the screen. view: shows the character
 		/// behind them, if the screen does.</summary>
@@ -67,7 +68,7 @@ namespace CharacterCreator
 			}
 		}
 
-		public float Height => (m_rows.Count + 2) * RowHeight;
+		public float Height => (m_rows.Count + 3) * RowHeight;
 
 		/// <summary>Whether there is anything to choose for a kit in this world: clothes, or the suit.</summary>
 		public static bool Any(Kit kit)
@@ -106,7 +107,14 @@ namespace CharacterCreator
 				row.Colours.CustomStyle = CharacterPanel.TabStyle(new Vector2(ButtonWidth, 0.036f));
 				controls.Add(row.Colours);
 			}
-			m_note = new MyGuiControlLabel(corner + new Vector2(0, ((m_rows.Count + 1) * RowHeight) + (RowHeight / 2)), text: string.Empty, textScale: 0.65f);
+			float emblems = corner.Y + ((m_rows.Count + 1) * RowHeight) + (RowHeight / 2);
+			controls.Add(new MyGuiControlLabel(new Vector2(corner.X, emblems), text: "Emblem"));
+			m_emblems = new MyGuiControlLabel(new Vector2(corner.X + ListAt, emblems), text: string.Empty, textScale: 0.7f);
+			controls.Add(m_emblems);
+			MyGuiControlButton places = CharacterPanel.Button(new Vector2(corner.X + width - (ButtonWidth / 2), emblems), "Places", "Where your faction's emblem is on the clothes", b => MyGuiSandbox.AddScreen(new EmblemScreen(m_middle, m_outfit, Changed, m_view)));
+			places.CustomStyle = CharacterPanel.TabStyle(new Vector2(ButtonWidth, 0.036f));
+			controls.Add(places);
+			m_note = new MyGuiControlLabel(corner + new Vector2(0, ((m_rows.Count + 2) * RowHeight) + (RowHeight / 2)), text: string.Empty, textScale: 0.65f);
 			controls.Add(m_note);
 			Show();
 
@@ -138,6 +146,7 @@ namespace CharacterCreator
 				row.List.SelectItemByKey(row.Worn, sendEvent: false);
 				row.Colours.Enabled = row.Worn > 0 && row.Pieces[row.Worn - 1].Zones.Count > 0;
 			}
+			m_emblems.Text = Placed();
 			m_note.Text = m_outfit.Suit ? "The clothes are under the suit. They show once it is off." : string.Empty;
 		}
 
@@ -158,6 +167,18 @@ namespace CharacterCreator
 					others.Add(Label(s).ToLowerInvariant());
 			}
 			return "also " + string.Join(", ", others);
+		}
+
+		/// <summary>Where the faction's emblem is, in words.</summary>
+		string Placed()
+		{
+			var on = new List<string>();
+			foreach (Emblem.Place p in Emblem.Places)
+			{
+				if (m_outfit.Emblems.ContainsKey(p.Name))
+					on.Add(on.Count == 0 ? p.Label : p.Label.ToLowerInvariant());
+			}
+			return on.Count == 0 ? "None" : on.Count > 3 ? on.Count + " places" : string.Join(", ", on);
 		}
 
 		void Pick(Row row)

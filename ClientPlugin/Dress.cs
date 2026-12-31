@@ -8,10 +8,11 @@ namespace CharacterCreator
 	/// <summary>An outfit as a kit's body is baked with it: the pieces there are for it, or the suit's model.</summary>
 	public sealed class Dress
 	{
-		public static readonly Dress None = new Dress(null, new List<Clothes.Worn>());
+		public static readonly Dress None = new Dress(null, new List<Clothes.Worn>(), new List<Emblem>());
 
-		Dress(string suit, List<Clothes.Worn> worn)
+		Dress(string suit, List<Clothes.Worn> worn, List<Emblem> emblems)
 		{
+			Emblems = emblems;
 			Suit = suit;
 			Worn = worn;
 		}
@@ -22,6 +23,9 @@ namespace CharacterCreator
 		/// <summary>The clothes, innermost first; none under the suit, which hides them.</summary>
 		public List<Clothes.Worn> Worn { get; }
 
+		/// <summary>What lies on the clothes.</summary>
+		public List<Emblem> Emblems { get; }
+
 		public bool IsBare => Suit == null && Worn.Count == 0;
 
 		/// <summary>What of an outfit this kit's body can wear in this world.</summary>
@@ -30,7 +34,7 @@ namespace CharacterCreator
 			if (outfit == null)
 				return None;
 			string suit = outfit.Suit ? SuitFile(kit) : null;
-			return suit != null ? new Dress(suit, new List<Clothes.Worn>()) : new Dress(null, clothes.On(kit, outfit.Pieces, outfit, own));
+			return suit != null ? new Dress(suit, new List<Clothes.Worn>(), new List<Emblem>()) : new Dress(null, clothes.On(kit, outfit.Pieces, outfit, own), Emblem.For(outfit, own));
 		}
 
 		/// <summary>Whether there is a suit for a kit's body.</summary>

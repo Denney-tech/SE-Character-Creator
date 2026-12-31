@@ -1,11 +1,12 @@
 # Bakes a character model headless, with the plugin's own Baker (the net48 build), as the game would on spawn.
 # Run with Windows PowerShell (it loads the game's .NET Framework assemblies):
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\bake.ps1 -ModRoot MOD -Kit Female -Out OUT.mwm
-#       [-Character NAME] [-Preset NAME] [-Values "weight=0.6,muscle=0.4"] [-Sole HEEL/BALL] [-Suit] [-Wear ID,ID] [-Portable] [-Extras MOD] [-Bin64 DIR] [-Plugin DLL]
+#       [-Character NAME] [-Preset NAME] [-Values "weight=0.6,muscle=0.4"] [-Sole HEEL/BALL] [-Suit] [-Wear ID,ID] [-Emblem PLACE=STYLE,...] [-Faction ICON.dds/#RRGGBB/#RRGGBB] [-Portable] [-Extras MOD] [-Bin64 DIR] [-Plugin DLL]
 # Values add up: -Character takes a character's from MOD\CharacterCreator\Presets.xml, -Preset a preset's (in place of the character's), -Values
 # gives them directly (others stay at base). -Sole stands the body on a shoe's sole, its height in cm under the heel and the ball (9/2). -Suit
 # puts the installed game's space suit on it, -Wear clothes of the mod and the add-on, with
-# colours for their zones or not: "cc.tee[main=#A02020],cc.gloves[main=tan]". -Extras is an add-on mod whose styles join the kit's. -Portable is for a model that ships in the mod: its painted textures go in
+# colours for their zones or not: "cc.tee[main=#A02020],cc.gloves[main=tan]". -Emblem puts an icon on them ("chest-left=round,back=icon"),
+# -Faction says which icon, its ground and its own colour. -Extras is an add-on mod whose styles join the kit's. -Portable is for a model that ships in the mod: its painted textures go in
 # MOD\Textures\CharacterCreator\Painted and are named relative to the mod; else they go in a folder beside OUT.
 param(
     [Parameter(Mandatory = $true)][string]$ModRoot,
@@ -19,6 +20,8 @@ param(
     [string]$Extras,
     [switch]$Suit,
     [string]$Wear,
+    [string]$Emblem,
+    [string]$Faction,
     [string]$Bin64 = "C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers\Bin64",
     [string]$Plugin
 )
@@ -88,6 +91,7 @@ public static class CcResolver
         $suitModel = Join-Path $Bin64 "..\Content\Models\Characters\$folder\SE_astronaut_LOD0.mwm"
     }
     $worn = $null
+    $emblems = $null
     if ($Wear) {
         $outfit = New-Object CharacterCreator.Outfit
         $ids = [string[]]($Wear.Split(",") | ForEach-Object {
@@ -96,6 +100,14 @@ public static class CcResolver
             $id
         })
         $own = New-Object CharacterCreator.Dye+Colours
+        if ($Faction) {
+            $own.Icon, $ground, $ink = $Faction.Split("/")
+            $own.Icon = (Resolve-Path (Join-Path $Bin64 "..\Content\$($own.Icon)")).Path
+            $own.Faction = [CharacterCreator.Dye]::Parse($ground)
+            $own.Ink = [CharacterCreator.Dye]::Parse($ink)
+        }
+        if ($Emblem) { foreach ($e in $Emblem.Split(",")) { $place, $style = $e.Split("="); $outfit.Emblems[$place.Trim()] = $style.Trim() } }
+        $emblems = [CharacterCreator.Emblem]::For($outfit, $own)
         $worn = [CharacterCreator.Clothes]::Load([string[]](@($root) + $addOns)).On($k, $ids, $outfit, $own)
         if ($worn.Count -ne $ids.Count) { throw "of $Wear only $(($worn | ForEach-Object { $_.Piece.Id }) -join ', ') can be worn together on this body" }
     }
@@ -103,9 +115,10 @@ public static class CcResolver
     $painted = if ($Portable) { Join-Path $root "Textures\CharacterCreator\Painted" } else { Join-Path (Split-Path -Parent $Out) "painted" }
     $textures = [CharacterCreator.Paint]::Plan($k, $v, $painted)
     if ($worn) { $textures.AddRange([CharacterCreator.Dye]::Plan($worn, $painted)) }
+    if ($emblems) { $textures.AddRange([CharacterCreator.Emblem]::Plan($emblems, $painted)) }
     foreach ($t in $textures) { [CharacterCreator.Paint]::Make($t) }
     $paint = $watch.ElapsedMilliseconds
-    [CharacterCreator.Baker]::Bake($k, $v, $Out, $textures, [bool]$Portable, $footing, $suitModel, $worn)
+    [CharacterCreator.Baker]::Bake($k, $v, $Out, $textures, [bool]$Portable, $footing, $suitModel, $worn, $emblems)
     "baked $Out in $($watch.ElapsedMilliseconds) ms, $paint ms of it painting ($($v.Count) values)"
 }
 catch {

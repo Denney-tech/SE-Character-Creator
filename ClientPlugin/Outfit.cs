@@ -13,6 +13,9 @@ namespace CharacterCreator
 		/// <summary>The latest chosen first: where two take the same slot, the first is worn (see Clothes.On).</summary>
 		public readonly List<string> Pieces = new List<string>();
 
+		/// <summary>The faction's emblem on the clothes: by place the style (see Emblem).</summary>
+		public readonly SortedDictionary<string, string> Emblems = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
 		public bool Suit;
 
 		readonly SortedDictionary<string, SortedDictionary<string, string>> m_colours = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
@@ -33,6 +36,9 @@ namespace CharacterCreator
 			Suit = other.Suit;
 			Pieces.Clear();
 			Pieces.AddRange(other.Pieces);
+			Emblems.Clear();
+			foreach (KeyValuePair<string, string> e in other.Emblems)
+				Emblems.Add(e.Key, e.Value);
 			m_colours.Clear();
 			foreach (KeyValuePair<string, SortedDictionary<string, string>> c in other.m_colours)
 				m_colours.Add(c.Key, new SortedDictionary<string, string>(c.Value, StringComparer.Ordinal));
@@ -75,7 +81,7 @@ namespace CharacterCreator
 		/// the colours of what isn't worn don't count.</summary>
 		public bool Same(Clothes clothes, Outfit other)
 		{
-			if (other == null || Suit != other.Suit || Pieces.Count != other.Pieces.Count)
+			if (other == null || Suit != other.Suit || Pieces.Count != other.Pieces.Count || !Emblems.SequenceEqual(other.Emblems))
 				return false;
 			List<int> there = Pieces.ConvertAll(id => other.Pieces.FindIndex(o => string.Equals(o, id, StringComparison.OrdinalIgnoreCase)));
 			if (there.Contains(-1) || !Pieces.TrueForAll(p => SameColours(p, other)))

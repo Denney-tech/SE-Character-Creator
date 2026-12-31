@@ -148,7 +148,11 @@ namespace CharacterCreator
 			colours.Suit = Rgb(character.ColorMask);
 			MyFaction faction = MySession.Static?.Factions?.GetPlayerFaction(character.GetPlayerIdentityId());
 			if (faction != null)
+			{
 				colours.Faction = Rgb(faction.CustomColor);
+				colours.Ink = Rgb(faction.IconColor);
+				colours.Icon = faction.FactionIcon?.String;
+			}
 			return colours;
 
 			int Rgb(Vector3 mask)
