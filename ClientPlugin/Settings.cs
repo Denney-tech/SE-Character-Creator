@@ -5,16 +5,18 @@ namespace CharacterCreator
 {
 	/// <summary>
 	/// What the plugin does. Defaults for now; the environment variable CHARACTER_CREATOR overrides them for headless
-	/// comparisons, as "posture=0.5,stance=1,neck=1,armik=1,legik=1,contact=1,gap=0.006,hair=1,bake=1,off=0".
+	/// comparisons, as "posture=0.5,stance=1,clips=1,neck=1,armik=1,legik=1,contact=1,gap=0.006,hair=1,bake=1,off=0".
 	/// </summary>
 	public sealed class Settings
 	{
 		public const string EnvironmentVariable = "CHARACTER_CREATOR";
+		public const string ClipsVariable = "CHARACTER_CREATOR_CLIPS";
 
 		public bool Enabled = true;
 		public bool Neck = true;
 		public double Posture = 0.5;   // share of the chest's forward bend taken out
 		public bool Stance = true;     // without the space suit a body stands upright, not as if it carried one
+		public bool Clips = true;      // ... and moves with our clips where there are some
 		public bool ArmIk = true;
 		public bool LegIk = true;
 		public bool Contact = true;
@@ -22,9 +24,12 @@ namespace CharacterCreator
 		public bool Hair = true;       // long hair swings and lies on the body
 		public bool Bake = true;       // draw our characters with models baked from their presets
 
+		/// <summary>A mod's folder to read clips from when no character says which mod it is of (headless comparisons); else null.</summary>
+		public string ClipsFrom;
+
 		public static Settings Load()
 		{
-			var s = new Settings();
+			var s = new Settings { ClipsFrom = Environment.GetEnvironmentVariable(ClipsVariable) };
 			string text = Environment.GetEnvironmentVariable(EnvironmentVariable);
 			if (string.IsNullOrWhiteSpace(text))
 				return s;
@@ -46,6 +51,9 @@ namespace CharacterCreator
 						break;
 					case "stance":
 						s.Stance = v != 0;
+						break;
+					case "clips":
+						s.Clips = v != 0;
 						break;
 					case "armik":
 						s.ArmIk = v != 0;
@@ -72,7 +80,7 @@ namespace CharacterCreator
 
 		public override string ToString() => string.Format(
 			CultureInfo.InvariantCulture,
-			"{0}, neck {1}, posture {2}, stance {9}, arm IK {3}, leg IK {4}, contact {5} (gap {6} m), hair {7}, baked models {8}",
+			"{0}, neck {1}, posture {2}, stance {9}, clips {10}, arm IK {3}, leg IK {4}, contact {5} (gap {6} m), hair {7}, baked models {8}",
 			OnOff(Enabled),
 			OnOff(Neck),
 			Posture,
@@ -82,7 +90,8 @@ namespace CharacterCreator
 			Gap,
 			OnOff(Hair),
 			OnOff(Bake),
-			OnOff(Stance));
+			OnOff(Stance),
+			OnOff(Clips));
 
 		static string OnOff(bool b) => b ? "on" : "off";
 	}

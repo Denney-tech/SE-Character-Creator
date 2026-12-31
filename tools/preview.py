@@ -89,7 +89,7 @@ def main(mod, out, views, columns, variants, clip, time, character, extras, port
         i, view = job
         args, size = VIEWS[view]
         png = os.path.join(work, "v%d" % i, view + ".png")
-        env = dict(os.environ, CHARVIEW_CONTENT_ROOTS=os.pathsep.join((work, mod)), CHARVIEW_PLUGINS=PLUGIN)
+        env = dict(os.environ, CHARVIEW_CONTENT_ROOTS=os.pathsep.join((work, mod)), CHARVIEW_PLUGINS=PLUGIN, CHARACTER_CREATOR_CLIPS=mod)
         run([PY, "-m", "charview", "shot", png, "--def", "CC_Preview_%d" % i, "--mod", work, "--clip", clip, "--t", time,
              "--gpu", "--tex", "2048", "--port", str(port + i % 3), "--size", "%dx%d" % size] + args, cwd=VIEWER, env=env)
         return png

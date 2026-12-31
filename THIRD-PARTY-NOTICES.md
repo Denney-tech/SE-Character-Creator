@@ -46,6 +46,8 @@ files. The plugin uses the assemblies of the player's own installed copy, and it
   plugin are built from.
 - The Viking beard and Viking moustache by Rehman Polanski (CC0), from the MakeHuman community's
   [Bodyparts 05](https://static.makehumancommunity.org/assets/assetpacks/bodyparts05.html) pack.
+- The standing and walking clips of characters without the space suit: made with [tools/clips.py](tools/clips.py) from the
+  human animations of [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) (CC0).
 - The main mod's clothes (CC0; listed in [tools/clothes_items.py](tools/clothes_items.py)): MakeHuman's own, and community items by
   Cortu, MRT, MatCreator, Rehman Polanski and wolgade, from the [asset packs](https://static.makehumancommunity.org/assets/assetpacks.html).
 

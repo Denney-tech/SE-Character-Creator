@@ -26,6 +26,7 @@ namespace CharacterCreator
 		const double MaxContactSpeed = 0.6;    // m/s: ... at most, when a passing thigh moves them far at once
 		const double ContactSlack = 3;   // 1/s: how fast an offset shrinks until the leg holds it
 		const double StanceRate = 5;        // 1/s: how fast a body straightens up once it stands still
+		const double LightPosture = 0.85;   // Settings.Posture without the suit's weight, on foot with nothing in the hands
 		const double Bent = 0.68;           // hips over feet, for the legs' length: a pose this low is meant to be ...
 		const double Upright = 0.82;        // ... and one this high is standing
 		const double StandReach = 0.992;    // of the legs' length: how straight they get
@@ -73,6 +74,7 @@ namespace CharacterCreator
 		readonly double[] m_lift = new double[2];   // how much higher each foot goes than the clip has it on this skeleton
 		readonly HairMotion m_hair;     // null: no long hair
 		double m_anchor;
+		double m_light;          // how far it moves as one without the suit's weight
 		double m_stance;         // how far the pose is the upright one of a body without its suit
 		bool m_onLadder;         // the anchored pose is the ladder's, until it has let go
 
@@ -143,6 +145,9 @@ namespace CharacterCreator
 			double stands = s.Stance && still && r.IsBare ? Straight() : 0;
 			m_stance = dt > 0 ? m_stance + ((stands - m_stance) * (1 - Math.Exp(-StanceRate * dt))) : stands;
 
+			double light = s.Stance && r.IsBare && !sitting && !ladder && !holdingTool ? 1 : 0;
+			m_light = dt > 0 ? m_light + ((light - m_light) * (1 - Math.Exp(-StanceRate * dt))) : light;
+
 			if (s.LegIk && m_anchor < 1)
 				Plant();
 			if (s.LegIk && m_stance > 1e-3)
@@ -151,7 +156,7 @@ namespace CharacterCreator
 			if (s.Neck)
 				SplitNeck();
 			if (s.Posture > 0)
-				EasePosture(MathHelper.Lerp((float)s.Posture, 1, (float)m_stance));
+				EasePosture(Math.Max(s.Posture + ((LightPosture - s.Posture) * m_light), m_stance));
 			if (s.Neck && m_stance > 1e-3)
 				EaseNeck(NeckBack * m_stance);
 			if (!m_onLadder && m_anchor > 1e-3 && !double.IsNaN(r.SeatBack))

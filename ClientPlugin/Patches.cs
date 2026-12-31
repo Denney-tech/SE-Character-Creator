@@ -40,6 +40,7 @@ namespace CharacterCreator
 			s_clip = AccessTools.FieldRefAccess<MyAnimationTreeNodeTrack, MyAnimationClip>("m_animationClip");
 			h.Patch(
 				AccessTools.Method(typeof(MyAnimationTreeNodeTrack), nameof(MyAnimationTreeNodeTrack.Update)),
+				prefix: new HarmonyMethod(typeof(Patches), nameof(TrackPrefix)),
 				postfix: new HarmonyMethod(typeof(Patches), nameof(TrackPostfix)));
 			s_tracksPatched = true;
 		}
@@ -94,6 +95,27 @@ namespace CharacterCreator
 			catch (Exception e)
 			{
 				MyLog.Default.WriteLine("CharacterCreator: could not note a character's model: " + e);
+			}
+		}
+
+		/// <summary>A body without the suit plays our clip in place of the game's, at the same share of its length; in the suit the game's again.</summary>
+		static void TrackPrefix(MyAnimationTreeNodeTrack __instance, ref MyAnimationUpdateData data)
+		{
+			if (!Settings.Enabled || data.Controller == null || Bodies.Clips == null)
+				return;
+			try
+			{
+				Adapter adapter = AdapterOf(data.Controller, data.CharacterBones);
+				MyAnimationClip other = adapter == null ? null : Bodies.Clips.Instead(s_clip(__instance), adapter.Rig.IsBare && Settings.Clips);
+				if (other == null)
+					return;
+				float share = __instance.GetLocalTimeNormalized();
+				__instance.SetClip(other);
+				__instance.SetLocalTimeNormalized(share);
+			}
+			catch (Exception e)
+			{
+				GiveUp(data.Controller, "changing a clip", e);
 			}
 		}
 

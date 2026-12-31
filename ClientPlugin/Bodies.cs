@@ -39,12 +39,16 @@ namespace CharacterCreator
 		static readonly Dictionary<string, int> s_pinned = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);  // being made or loaded, by how many jobs
 		static readonly Dictionary<string, string[]> s_textures = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase); // each model's painted ones
 		static readonly Dictionary<string, Clothes> s_clothes = new Dictionary<string, Clothes>(StringComparer.OrdinalIgnoreCase);    // by the kit's mod
+		static Clips s_clips;               // this world's
 		static List<string> s_addOns;       // this world's; null until asked for
 		static bool s_patchFailed;
 
 		public static string CacheFolder => Path.Combine(MyFileSystem.UserDataPath, "CharacterCreator", "Models");
 
 		public static string TextureFolder => Path.Combine(MyFileSystem.UserDataPath, "CharacterCreator", "Textures");
+
+		/// <summary>The clips a character without the space suit moves with; null before one of ours was seen.</summary>
+		public static Clips Clips => s_clips ?? (Patches.Settings.ClipsFrom == null ? null : s_clips = ClipsOf(Patches.Settings.ClipsFrom));
 
 		public static void Apply(Harmony h)
 		{
@@ -62,6 +66,7 @@ namespace CharacterCreator
 				s_clothes.Clear();
 				s_failed.Clear();
 				s_addOns = null;
+				s_clips = null;
 				Kit.Reset();
 			}
 		}
@@ -81,6 +86,8 @@ namespace CharacterCreator
 				{
 					presets = Presets.Load(modRoot);
 					s_mods.Add(modRoot, presets);
+					if (presets != null && s_clips == null)
+						s_clips = ClipsOf(modRoot);
 				}
 				Presets.Body body = presets?.Find(definition.Id.SubtypeName);
 				if (body == null)
@@ -249,6 +256,21 @@ namespace CharacterCreator
 					MyLog.Default.WriteLine("CharacterCreator: could not bake " + character + ", it keeps its own model: " + e);
 					return null;
 				}
+			}
+		}
+
+		static Clips ClipsOf(string modRoot)
+		{
+			try
+			{
+				Clips clips = Clips.Load(modRoot);
+				MyLog.Default.WriteLine("CharacterCreator: " + clips.Count + " clips for characters without the space suit");
+				return clips;
+			}
+			catch (Exception e)
+			{
+				MyLog.Default.WriteLine("CharacterCreator: the clips could not be read, the game's stay: " + e);
+				return null;
 			}
 		}
 
