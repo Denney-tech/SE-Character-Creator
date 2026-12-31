@@ -101,7 +101,11 @@ namespace CharacterCreator
 				if (!s_clothes.TryGetValue(kit.ModRoot, out Clothes clothes))
 				{
 					var roots = new List<string> { kit.ModRoot };
-					roots.AddRange(s_addOns ?? (s_addOns = AddOns.Find()));
+					foreach (string root in s_addOns ?? (s_addOns = AddOns.Find()))
+					{
+						if (!string.Equals(root, kit.ModRoot, StringComparison.OrdinalIgnoreCase))
+							roots.Add(root);
+					}
 					clothes = Clothes.Load(roots);
 					s_clothes.Add(kit.ModRoot, clothes);
 				}

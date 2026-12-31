@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Gui;
 using Sandbox.Game.World;
@@ -33,31 +34,73 @@ namespace CharacterCreator
 			Outfit outfit = Appearance.Load().Outfit(kit.Name)?.Copy() ?? new Outfit();
 			bool locker = AtLocker();
 			page.Controls.Add(new MyGuiControlLabel(s_corner, text: "What you wear", font: "White"));
-			var rows = new OutfitRows(kit, outfit, locker, () => Keep(kit, outfit));
+			Outfit kept = outfit.Copy();
+			OutfitRows rows = null;
+			StepList saved = null;
+			rows = new OutfitRows(kit, outfit, locker, () => Change(0));
 			rows.AddTo(page.Controls, s_corner + new Vector2(0, 0.025f), 0.42f);
 			page.Controls.Add(new MyGuiControlLabel(
 				s_corner + new Vector2(0, 0.035f + rows.Height),
 				text: (locker ? string.Empty : "Change the space suit at a medical room's wardrobe or at a locker. ") + "Other players see this character as it came.",
 				textScale: 0.65f));
+
+			SortedDictionary<string, Outfit> outfits = Appearance.Load().OutfitsOf(kit.Name);
+			if (outfits.Count == 0)
+				return;
+			var names = new List<string>(outfits.Keys);
+			saved = new StepList(s_corner + new Vector2(0.13f, 0), new Vector2(0.29f, 0.04f), openItems: 12) { Pause = OutfitRows.Pause };
+			saved.SetToolTip("Put on one of your saved outfits. Save them on the Character screen.");
+			saved.AddItem(0, "(saved outfits)", sort: false);
+			for (int i = 0; i < names.Count; i++)
+				saved.AddItem(i + 1, names[i], sort: false);
+			saved.SelectItemByKey(1 + names.FindIndex(n => outfits[n].Same(Bodies.ClothesFor(kit), outfit)), sendEvent: false);
+			saved.ItemSelected += () =>
+			{
+				int picked = (int)saved.GetSelectedKey();
+				if (picked == 0)
+					return;
+				bool suit = outfit.Suit;
+				outfit.Take(outfits[names[picked - 1]]);
+				if (!locker)
+					outfit.Suit = suit;
+				Change(picked);
+			};
+			page.Controls.Add(saved);
+
+			void Change(int picked)
+			{
+				if (Keep(kit, outfit))
+				{
+					kept.Take(outfit);
+				}
+				else
+				{
+					outfit.Take(kept);
+					picked = 0;
+				}
+				rows.Show();
+				saved?.SelectItemByKey(picked, sendEvent: false);
+			}
 		}
 
 		/// <summary>Whether the menu was opened at one of the game's lockers, or a mod's called so.</summary>
 		static bool AtLocker() =>
 			MyGuiScreenTerminal.InteractedEntity is MyCubeBlock block && (block.BlockDefinition?.Id.SubtypeName.IndexOf("Locker", StringComparison.OrdinalIgnoreCase) ?? -1) >= 0;
 
-		/// <summary>Read again first, as another screen may have saved since.</summary>
-		static void Keep(Kit kit, Outfit outfit)
+		/// <summary>Saves the outfit; false when that failed. Read again first, as another screen may have saved since.</summary>
+		static bool Keep(Kit kit, Outfit outfit)
 		{
 			try
 			{
 				Appearance appearance = Appearance.Load();
 				appearance.SetOutfit(kit.Name, outfit);
-				CharacterPanel.Store(appearance, Title);
+				return CharacterPanel.Store(appearance, Title);
 			}
 			catch (Exception e)
 			{
 				MyLog.Default.WriteLine("CharacterCreator: could not change the clothes: " + e);
 				CharacterPanel.Tell(Title, "Your clothes could not be changed:\n" + e.Message);
+				return false;
 			}
 		}
 	}
