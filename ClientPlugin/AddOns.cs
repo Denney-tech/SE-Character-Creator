@@ -15,7 +15,7 @@ namespace CharacterCreator
 	{
 		public const string Folder = "Extras";
 
-		/// <summary>The roots of this world's mods that are add-ons, in the world's order.</summary>
+		/// <summary>The roots of this world's mods with styles or clothes to add, in the world's order.</summary>
 		public static List<string> Find()
 		{
 			var found = new List<string>();
@@ -24,7 +24,10 @@ namespace CharacterCreator
 				try
 				{
 					string root = mod.GetModContext()?.ModPath;
-					if (!string.IsNullOrEmpty(root) && Directory.Exists(Path.Combine(root, Presets.Folder, Folder)))
+					if (string.IsNullOrEmpty(root))
+						continue;
+					string ours = Path.Combine(root, Presets.Folder);
+					if (Directory.Exists(Path.Combine(ours, Folder)) || File.Exists(Path.Combine(ours, Clothes.Folder, Clothes.FileName)))
 						found.Add(root);
 				}
 				catch (Exception e)

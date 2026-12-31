@@ -12,8 +12,8 @@ namespace CharacterCreator
 	/// baked from that character's preset (see Bodies), and adapts the game's own animations to characters built on
 	/// their own skeleton (recognised by their extra neck joints): one animation set for every body, with a natural
 	/// posture, hands and feet where the game's seats, ladders and tools expect them, and arms resting on the legs
-	/// instead of passing through them. The player's own character wears the body set with the sliders (see BodyScreen
-	/// and OwnBody). Every other character looks and animates exactly as in the game.
+	/// instead of passing through them. The player's own character wears the body and clothes chosen for it (see BodyScreen,
+	/// OutfitScreen and OwnBody). Every other character looks and animates exactly as in the game.
 	///
 	/// It changes only what this machine draws and animates: no game rule, no saved data, no network traffic. Each
 	/// part is patched on its own, so a game update that breaks one leaves the others working; only the pose step
@@ -34,7 +34,8 @@ namespace CharacterCreator
 			Patch("clip offsets", Patches.ApplyTracks);
 			Patch("poses", Patches.ApplyPose);
 			Patch("model swap", Bodies.Apply);
-			Patch("Character screen", BodyScreen.Apply);
+			Patch("Character screen", CharacterPanel.Apply);
+			Patch("Character tab", CharacterTab.Apply);
 			Patch("world unloading", h => MySession.OnUnloaded += Forget);
 			MyLog.Default.WriteLine("CharacterCreator: loaded, " + Patches.Settings);
 		}

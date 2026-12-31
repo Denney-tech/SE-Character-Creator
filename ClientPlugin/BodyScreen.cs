@@ -1,20 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Text;
-using HarmonyLib;
-using Sandbox.Definitions;
 using Sandbox.Game.Gui;
 using Sandbox.Game.Screens;
-using Sandbox.Game.World;
 using Sandbox.Graphics.GUI;
 using VRage.Game;
 using VRage.Input;
 using VRage.Utils;
 using VRageMath;
-using VRageRender;
 
 namespace CharacterCreator
 {
@@ -22,11 +17,10 @@ namespace CharacterCreator
 	/// The sliders for body, face, skin and hair, a page each, and the finer ones on a page of their own: a screen over the
 	/// game's Character screen, with the character beside it, seen from close by while its face is worked on. The chosen
 	/// ethnicity sets where the face, skin and hair start and how far their sliders go (see Heritage).
-	/// A "Body" button on the Character screen opens it, for characters built by the character creator only. The
-	/// values are the player's own (see Appearance). The character takes them on whenever a slider comes to rest, and goes
+	/// The values are the player's own (see Appearance). The character takes them on whenever a slider comes to rest, and goes
 	/// back to the saved body when the screen closes without OK (see OwnBody).
 	/// </summary>
-	public sealed class BodyScreen : MyGuiScreenBase
+	public sealed class BodyScreen : CharacterPanel
 	{
 		const float RowHeight = 0.036f;
 		const float GroupHeight = 0.045f;
@@ -34,13 +28,7 @@ namespace CharacterCreator
 		const float RowOfLists = 0.048f;
 		const float TabGap = 0.005f;
 		const float TabHeight = 0.036f;
-		const string ButtonName = "CharacterCreatorBody";
 		const int RestMilliseconds = 200;
-
-		static readonly Action<MyGuiScreenLoadInventory> s_drawWorld =
-			AccessTools.MethodDelegate<Action<MyGuiScreenLoadInventory>>(AccessTools.Method(typeof(MyGuiScreenLoadInventory), "DrawScene"));
-		static readonly AccessTools.FieldRef<MyGuiScreenLoadInventory, MyEntityRemoteController> s_turner =
-			AccessTools.FieldRefAccess<MyGuiScreenLoadInventory, MyEntityRemoteController>("m_entityController");
 
 		/// <summary>Hair colours to start from: hue, saturation, brightness.</summary>
 		static readonly Quick[] s_hairColours =
@@ -59,7 +47,6 @@ namespace CharacterCreator
 			Makeup("Bold", 1, 0.85f, 1, 0.5f, 1, 355, 0.9f, 0.75f),
 		};
 
-		readonly MyGuiScreenLoadInventory m_below;
 		readonly Kit m_kit;
 		readonly Presets m_kitPresets;
 		readonly IDictionary<string, float> m_own;      // what the character starts with
@@ -68,8 +55,6 @@ namespace CharacterCreator
 		readonly Dictionary<string, float> m_values = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
 		readonly Dictionary<string, MyGuiControlSlider> m_sliders = new Dictionary<string, MyGuiControlSlider>(StringComparer.OrdinalIgnoreCase);
 		readonly List<Choice> m_choices = new List<Choice>();
-
-		readonly Closeup m_camera = new Closeup();
 
 		string m_page = SliderNames.Body;
 		string m_area = SliderNames.Face;       // what the Advanced page shows
@@ -80,13 +65,9 @@ namespace CharacterCreator
 		bool m_filling;
 		int? m_changedAt;       // when a value last changed and the character hasn't been told
 
-		BodyScreen(MyGuiScreenLoadInventory below, Kit kit, Presets presets, IDictionary<string, float> own, Appearance appearance)
-			: base(new Vector2(0.32f, 0.05f), MyGuiConstants.SCREEN_BACKGROUND_COLOR, new Vector2(0.65f, 0.9f))
+		internal BodyScreen(MyGuiScreenLoadInventory below, Kit kit, Presets presets, IDictionary<string, float> own, Appearance appearance)
+			: base(below)
 		{
-			Align = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP;
-			EnabledBackgroundFade = false;
-			CloseButtonEnabled = true;
-			m_below = below;
 			m_kit = kit;
 			m_kitPresets = presets;
 			m_own = own;
@@ -98,18 +79,8 @@ namespace CharacterCreator
 			RecreateControls(constructor: true);
 		}
 
-		public static void Apply(Harmony h)
-		{
-			h.Patch(
-				AccessTools.Method(typeof(MyGuiScreenLoadInventory), nameof(MyGuiScreenLoadInventory.RecreateControls)),
-				postfix: new HarmonyMethod(typeof(BodyScreen), nameof(CharacterScreenPostfix)));
-		}
-
 		public override bool Update(bool hasFocus)
 		{
-			if (m_below.State == MyGuiScreenState.CLOSED && State == MyGuiScreenState.OPENED)
-				CloseScreen();
-
 			// Each shape is a new model, so one per pause, not one per step of a drag.
 			if (m_changedAt.HasValue && Environment.TickCount - m_changedAt.Value > RestMilliseconds && !MyInput.Static.IsLeftMousePressed())
 			{
@@ -117,31 +88,6 @@ namespace CharacterCreator
 				OwnBody.Preview(m_kit.Name, m_values);
 			}
 			return base.Update(hasFocus);
-		}
-
-		/// <summary>
-		/// The Character screen draws the world with the character in it, and the game stops drawing that screen while
-		/// this one is on top (CanHideOthers = false doesn't change that): without this the background is black.
-		/// </summary>
-		public override bool Draw()
-		{
-			if (!MyRenderProxy.DrawSceneMessageSent)
-			{
-				m_camera.Place(MySession.Static?.LocalCharacter);
-				s_drawWorld(m_below);
-			}
-			return base.Draw();
-		}
-
-		/// <summary>Dragging beside the screen turns the character, as on the Character screen; the wheel there zooms.</summary>
-		public override void HandleInput(bool receivedFocusInThisUpdate)
-		{
-			base.HandleInput(receivedFocusInThisUpdate);
-			bool beside = !IsMouseOver() && m_lastHandlingControl == null;
-			s_turner(m_below)?.Update(!beside);
-			int wheel = MyInput.Static.DeltaMouseScrollWheelValue();
-			if (beside && wheel != 0)
-				m_camera.Wanted = MathHelper.Clamp(m_camera.Wanted + (Math.Sign(wheel) * Closeup.WheelStep), 0, 1);
 		}
 
 		public override string GetFriendlyName() => "CharacterCreatorBodyScreen";
@@ -160,7 +106,7 @@ namespace CharacterCreator
 			{
 				string page = pages[i];
 				MyGuiControlButton button = Button(new Vector2(Left + (i * width) + ((width - TabGap) / 2), 0.082f), page, page == SliderNames.Advanced ? "The finer sliders, for every area" : null, b => Turn(page));
-				button.CustomStyle = TabStyle(width - TabGap);
+				button.CustomStyle = TabStyle(new Vector2(width - TabGap, TabHeight));
 				button.Enabled = m_entries.Exists(e => On(e, page));
 				button.Checked = page == m_page;
 				if (button.Checked)
@@ -204,34 +150,6 @@ namespace CharacterCreator
 			FocusedControl = open;
 		}
 
-		protected override void OnClosed()
-		{
-			m_camera.End();
-			OwnBody.EndPreview();
-			base.OnClosed();
-		}
-
-		static MyGuiControlButton Button(Vector2 at, string text, string tip, Action<MyGuiControlButton> click, MyGuiControlButtonStyleEnum style = MyGuiControlButtonStyleEnum.Default) =>
-			new MyGuiControlButton(at, style, toolTip: tip, text: new StringBuilder(text), onButtonClick: click);
-
-		/// <summary>The look of the game's own tabs, as wide as there is room for (its button styles have fixed sizes).</summary>
-		static MyGuiControlButton.StyleDefinition TabStyle(float width)
-		{
-			MyGuiControlButton.StyleDefinition tab = MyGuiControlButton.GetVisualStyle(MyGuiControlButtonStyleEnum.ToolbarButton);
-			return new MyGuiControlButton.StyleDefinition
-			{
-				NormalFont = tab.NormalFont,
-				HighlightFont = tab.HighlightFont,
-				NormalTexture = tab.NormalTexture,
-				HighlightTexture = tab.HighlightTexture,
-				FocusTexture = tab.FocusTexture,
-				ActiveTexture = tab.ActiveTexture,
-				Padding = tab.Padding,
-				TextColorFocus = tab.TextColorFocus,
-				SizeOverride = new Vector2(width, TabHeight),
-			};
-		}
-
 		static Quick HairColour(string name, float hue, float saturation, float brightness) =>
 			new Quick(name, "hair-hue", hue, "hair-saturation", saturation, "hair-brightness", brightness);
 
@@ -252,50 +170,6 @@ namespace CharacterCreator
 		/// <summary>Whether a slider is on a page; on the Advanced page, in any area.</summary>
 		static bool On(SliderNames.Entry e, string page) => page == SliderNames.Advanced ? e.Fine : e.Page == page && !e.Fine;
 
-		static void Tell(string text) =>
-			MyGuiSandbox.AddScreen(MyGuiSandbox.CreateMessageBox(MyMessageBoxStyleEnum.Error, MyMessageBoxButtonsType.OK, new StringBuilder(text), new StringBuilder("Body")));
-
-		/// <summary>The Character screen (re)built its controls: one of our characters gets the Body button.</summary>
-		static void CharacterScreenPostfix(MyGuiScreenLoadInventory __instance, MyGuiControlButton ___m_toolsButton)
-		{
-			try
-			{
-				MyCharacterDefinition definition = MySession.Static?.LocalCharacter?.Definition;
-				if (___m_toolsButton == null || !Bodies.Describe(definition, out _, out _, out _))
-					return;
-				var button = new MyGuiControlButton(
-					___m_toolsButton.Position + new Vector2(___m_toolsButton.Size.X + 0.005f, 0),
-					MyGuiControlButtonStyleEnum.ToolbarButton,
-					originAlign: ___m_toolsButton.OriginAlign,
-					toolTip: "Shape this character's body with sliders and presets",
-					text: new StringBuilder("Body"),
-					onButtonClick: b => Open(__instance))
-				{
-					Name = ButtonName,
-					CanHaveFocus = false,
-				};
-				__instance.Controls.Add(button);
-			}
-			catch (Exception e)
-			{
-				MyLog.Default.WriteLine("CharacterCreator: no Body button on the Character screen: " + e);
-			}
-		}
-
-		static void Open(MyGuiScreenLoadInventory below)
-		{
-			try
-			{
-				if (Bodies.Describe(MySession.Static?.LocalCharacter?.Definition, out Kit kit, out Presets presets, out _))
-					MyGuiSandbox.AddScreen(new BodyScreen(below, kit, presets, presets.Values(presets.Find(MySession.Static.LocalCharacter.Definition.Id.SubtypeName)), Appearance.Load()));
-			}
-			catch (Exception e)
-			{
-				MyLog.Default.WriteLine("CharacterCreator: could not open the body sliders: " + e);
-				Tell("The body sliders could not be opened:\n" + e.Message);
-			}
-		}
-
 		void Turn(string page)
 		{
 			m_page = page;
@@ -311,7 +185,7 @@ namespace CharacterCreator
 		}
 
 		/// <summary>The face from close by while it is worked on, the whole body for the body's sliders.</summary>
-		void LookCloser() => m_camera.Wanted = (m_page == SliderNames.Advanced ? m_area : m_page) == SliderNames.Body ? 0 : 1;
+		void LookCloser() => Camera.Wanted = (m_page == SliderNames.Advanced ? m_area : m_page) == SliderNames.Body ? 0 : 1;
 
 		void TakeHeritage(IDictionary<string, float> values)
 		{
@@ -574,7 +448,7 @@ namespace CharacterCreator
 				SortedDictionary<string, Dictionary<string, float>> presets = m_appearance.PresetsOf(m_kit.Name);
 				presets.TryGetValue(name, out Dictionary<string, float> before);
 				presets[name] = new Dictionary<string, float>(m_values, StringComparer.OrdinalIgnoreCase);
-				if (Store())
+				if (Store(m_appearance, "Body"))
 					FillPresets(new Choice { Name = name, Own = true });
 				else if (before != null)
 					presets[name] = before;
@@ -590,7 +464,7 @@ namespace CharacterCreator
 			if (m_selected == null || !m_selected.Own || !presets.TryGetValue(m_selected.Name, out Dictionary<string, float> before))
 				return;
 			presets.Remove(m_selected.Name);
-			if (Store())
+			if (Store(m_appearance, "Body"))
 				FillPresets(null);
 			else
 				presets[m_selected.Name] = before;
@@ -600,29 +474,12 @@ namespace CharacterCreator
 		{
 			IDictionary<string, float> before = m_appearance.Body(m_kit.Name);
 			m_appearance.SetBody(m_kit.Name, m_values);
-			if (Store())
+			if (Store(m_appearance, "Body"))
 				CloseScreen();
 			else if (before != null)
 				m_appearance.SetBody(m_kit.Name, before);
 			else
 				m_appearance.ForgetBody(m_kit.Name);
-		}
-
-		/// <summary>Writes the player's file; false when that failed, and the caller takes its change back.</summary>
-		bool Store()
-		{
-			try
-			{
-				m_appearance.Save();
-				OwnBody.Reload();
-				return true;
-			}
-			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-			{
-				MyLog.Default.WriteLine("CharacterCreator: could not save " + Appearance.FilePath + ": " + e);
-				Tell("Could not save your body:\n" + e.Message);
-				return false;
-			}
 		}
 
 		/// <summary>A named starting point for some sliders.</summary>

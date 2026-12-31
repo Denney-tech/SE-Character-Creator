@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Xml.Linq;
+using VRage.Utils;
 using VRageRender.Import;
 
 namespace CharacterCreator
@@ -37,15 +38,23 @@ namespace CharacterCreator
 
 		public IEnumerable<Piece> Pieces => m_pieces.Values;
 
-		/// <summary>The clothes of these mods together. One without any is no error; where two have the same Id, the first one's counts.</summary>
+		/// <summary>The clothes of these mods together. One without any is no error, one that can't be read is logged; where two have the same Id, the first one's counts.</summary>
 		public static Clothes Load(IEnumerable<string> modRoots)
 		{
 			var all = new Clothes();
 			foreach (string root in modRoots)
 			{
 				string folder = Path.Combine(root, Presets.Folder, Folder);
-				if (File.Exists(Path.Combine(folder, FileName)))
+				if (!File.Exists(Path.Combine(folder, FileName)))
+					continue;
+				try
+				{
 					all.Read(folder, root);
+				}
+				catch (Exception e)
+				{
+					MyLog.Default.WriteLine("CharacterCreator: the clothes in " + folder + " can't all be read: " + e.Message);
+				}
 			}
 			return all;
 		}
@@ -63,7 +72,7 @@ namespace CharacterCreator
 			foreach (string id in ids)
 			{
 				Piece p = Find(id);
-				if (p == null || !p.Shapes.TryGetValue(kit.Name, out Shape shape) || shape.Order != kit.Order || taken.Overlaps(p.Slots))
+				if (p == null || !p.Fits(kit, out Shape shape) || taken.Overlaps(p.Slots) || !File.Exists(shape.File))
 					continue;
 				taken.UnionWith(p.Slots);
 				worn.Add(new Worn { Piece = p, Shape = shape });
@@ -129,6 +138,11 @@ namespace CharacterCreator
 
 			/// <summary>Named after the slot, so the game's lists of materials to hide in first person can name it.</summary>
 			public string Material => Cloth.MaterialPrefix + Slots[0] + (IsLoose ? Loose : string.Empty);
+
+			public bool Takes(string slot) => Array.Exists(Slots, s => string.Equals(s, slot, StringComparison.OrdinalIgnoreCase));
+
+			/// <summary>Whether it comes for this kit, and for this version of it.</summary>
+			public bool Fits(Kit kit, out Shape shape) => Shapes.TryGetValue(kit.Name, out shape) && shape.Order == kit.Order;
 
 			public MyMaterialDescriptor Look()
 			{
