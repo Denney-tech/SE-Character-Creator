@@ -5,7 +5,7 @@ namespace CharacterCreator
 {
 	/// <summary>
 	/// What the plugin does. Defaults for now; the environment variable CHARACTER_CREATOR overrides them for headless
-	/// comparisons, as "posture=0.5,neck=1,armik=1,legik=1,contact=1,gap=0.006,hair=1,bake=1,off=0".
+	/// comparisons, as "posture=0.5,stance=1,neck=1,armik=1,legik=1,contact=1,gap=0.006,hair=1,bake=1,off=0".
 	/// </summary>
 	public sealed class Settings
 	{
@@ -14,6 +14,7 @@ namespace CharacterCreator
 		public bool Enabled = true;
 		public bool Neck = true;
 		public double Posture = 0.5;   // share of the chest's forward bend taken out
+		public bool Stance = true;     // without the space suit a body stands upright, not as if it carried one
 		public bool ArmIk = true;
 		public bool LegIk = true;
 		public bool Contact = true;
@@ -43,6 +44,9 @@ namespace CharacterCreator
 					case "posture":
 						s.Posture = v;
 						break;
+					case "stance":
+						s.Stance = v != 0;
+						break;
 					case "armik":
 						s.ArmIk = v != 0;
 						break;
@@ -68,7 +72,7 @@ namespace CharacterCreator
 
 		public override string ToString() => string.Format(
 			CultureInfo.InvariantCulture,
-			"{0}, neck {1}, posture {2}, arm IK {3}, leg IK {4}, contact {5} (gap {6} m), hair {7}, baked models {8}",
+			"{0}, neck {1}, posture {2}, stance {9}, arm IK {3}, leg IK {4}, contact {5} (gap {6} m), hair {7}, baked models {8}",
 			OnOff(Enabled),
 			OnOff(Neck),
 			Posture,
@@ -77,7 +81,8 @@ namespace CharacterCreator
 			OnOff(Contact),
 			Gap,
 			OnOff(Hair),
-			OnOff(Bake));
+			OnOff(Bake),
+			OnOff(Stance));
 
 		static string OnOff(bool b) => b ? "on" : "off";
 	}

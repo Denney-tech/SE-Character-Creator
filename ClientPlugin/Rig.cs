@@ -51,6 +51,9 @@ namespace CharacterCreator
 		/// <summary>How high this body's hips stand, soles included, for each metre of the base skeleton's.</summary>
 		public readonly double HipScale;
 
+		/// <summary>One of our bodies without the space suit, whose weight the game's poses show.</summary>
+		public bool IsBare;
+
 		/// <summary>The thighs' and calves' shapes, for the contact step; null when the model's mesh wasn't found.</summary>
 		public LimbProfile[] LegProfiles;
 
@@ -77,6 +80,7 @@ namespace CharacterCreator
 
 		/// <summary>The model's dummy that says whose clips it uses; without one, the female's.</summary>
 		const string BaseDummy = "CC_Base";
+		const string SuitMark = "Suit";
 
 		static readonly object s_lock = new object();
 		/// <summary>
@@ -229,15 +233,17 @@ namespace CharacterCreator
 			if (bones == null || !IsOurs(bones))
 				return null;
 			string whose = Female;
+			bool bare = false;
 			if (model?.Dummies != null && model.Dummies.TryGetValue(BaseDummy, out MyModelDummy mark) && mark.CustomData != null
 				&& mark.CustomData.TryGetValue("Name", out object n) && n is string named && s_baseModels.ContainsKey(named))
 			{
 				whose = named;
+				bare = mark.CustomData.TryGetValue(SuitMark, out object suit) && suit as string == "0";
 			}
 			MyModelBone[] baseBones = BaseBones(whose);
 			if (baseBones == null)
 				throw new InvalidOperationException("the game's base skeleton " + s_baseModels[whose] + " has no bones");
-			var rig = new Rig(bones, baseBones);
+			var rig = new Rig(bones, baseBones) { IsBare = bare };
 			if (model != null)
 			{
 				rig.LegProfiles = LimbProfile.Build(rig, model);
@@ -247,12 +253,12 @@ namespace CharacterCreator
 			return rig;
 		}
 
-		/// <summary>Writes whose clips a model uses into it.</summary>
-		public static void Mark(Dictionary<string, MyModelDummy> dummies, string whose)
+		/// <summary>Writes whose clips a model uses into it, and whether it wears the space suit those were made for.</summary>
+		public static void Mark(Dictionary<string, MyModelDummy> dummies, string whose, bool suited)
 		{
 			if (!s_baseModels.ContainsKey(whose))
 				throw new ArgumentException("no base skeleton " + whose);
-			dummies[BaseDummy] = new MyModelDummy { Name = BaseDummy, Matrix = Matrix.Identity, CustomData = new Dictionary<string, object> { { "Name", whose } } };
+			dummies[BaseDummy] = new MyModelDummy { Name = BaseDummy, Matrix = Matrix.Identity, CustomData = new Dictionary<string, object> { { "Name", whose }, { SuitMark, suited ? "1" : "0" } } };
 		}
 
 		/// <summary>Local (R, t) to world (Rw, Pw), parents first.</summary>

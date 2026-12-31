@@ -21,6 +21,8 @@ namespace CharacterCreator
 	/// </summary>
 	public static class Patches
 	{
+		const float StillSpeed = 0.1f;      // m/s: slower than this, a character stands
+
 		static readonly ConditionalWeakTable<MyAnimationController, Entry> s_entries = new ConditionalWeakTable<MyAnimationController, Entry>();
 		static readonly object s_lock = new object();
 		static ConditionalWeakTable<MyModel, Rig> s_rigs = new ConditionalWeakTable<MyModel, Rig>();
@@ -132,7 +134,9 @@ namespace CharacterCreator
 				bool sitting = Flag(v, MyAnimationVariableStorageHints.StrIdSitting);
 				bool ladder = Flag(v, MyAnimationVariableStorageHints.StrIdLadder);
 				bool tool = Flag(v, MyAnimationVariableStorageHints.StrIdHoldingTool);
-				adapter.AdaptPose(animationUpdateData.BonesResult, (float)animationUpdateData.DeltaTimeInSecondsForMainLayer, sitting, ladder, tool, place, gravity, Settings);
+				bool still = !sitting && !ladder && !tool && Value(v, MyAnimationVariableStorageHints.StrIdSpeed) < StillSpeed && !Flag(v, MyAnimationVariableStorageHints.StrIdCrouch)
+					&& !Flag(v, MyAnimationVariableStorageHints.StrIdFlying) && !Flag(v, MyAnimationVariableStorageHints.StrIdFalling) && !Flag(v, MyAnimationVariableStorageHints.StrIdJumping);
+				adapter.AdaptPose(animationUpdateData.BonesResult, (float)animationUpdateData.DeltaTimeInSecondsForMainLayer, sitting, ladder, tool, still, place, gravity, Settings);
 			}
 			catch (Exception e)
 			{
@@ -159,6 +163,8 @@ namespace CharacterCreator
 			lock (s_lock)
 				return s_entries.TryGetValue(controller, out Entry entry) && entry.Entity != null && entry.Entity.TryGetTarget(out MyEntity e) ? e : null;
 		}
+
+		static float Value(MyAnimationVariableStorage v, MyStringId id) => v.GetValue(id, out float f) ? f : 0;
 
 		static bool Flag(MyAnimationVariableStorage v, MyStringId id) => v.GetValue(id, out float f) && f > 0.5f;
 

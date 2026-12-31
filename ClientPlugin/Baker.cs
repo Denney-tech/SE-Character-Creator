@@ -24,7 +24,7 @@ namespace CharacterCreator
 	public static class Baker
 	{
 		/// <summary>Bumped whenever a bake's output changes for the same inputs, so older cached models are not reused.</summary>
-		public const int BakeVersion = 13;
+		public const int BakeVersion = 14;
 
 		const string Bra = "CC_Base_WolgadeFemaleTop01";
 
@@ -222,7 +222,7 @@ namespace CharacterCreator
 			if (hair != null)
 				kit.Look.Hangs.TryGetValue(hair.Id, out hang);
 			HairRig.Add(tags, parts, source, newPos, hair, hang);
-			Rig.Mark((Dictionary<string, MyModelDummy>)tags["Dummies"], kit.Look.Base);
+			Rig.Mark((Dictionary<string, MyModelDummy>)tags["Dummies"], kit.Look.Base, suit != null);
 			Look.Choice beard = kit.Look.Chosen(Look.Beard, values);
 			float length = kit.Look.Value(Look.BeardLength, values);
 
