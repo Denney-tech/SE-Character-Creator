@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Sandbox.Game.Gui;
 using Sandbox.Game.Screens;
 using Sandbox.Graphics.GUI;
@@ -70,9 +71,7 @@ namespace CharacterCreator
 
 		void Wear(Outfit outfit)
 		{
-			m_outfit.Suit = outfit.Suit;
-			m_outfit.Pieces.Clear();
-			m_outfit.Pieces.AddRange(outfit.Pieces);
+			m_outfit.Take(outfit);
 			m_rows.Show();
 			OnChanged();
 		}
@@ -87,22 +86,15 @@ namespace CharacterCreator
 			Mark();
 		}
 
-		/// <summary>Selects the player's outfit that is on, if any. The list itself stays: this also runs while it is being picked from.</summary>
+		/// <summary>Selects the player's outfit that is on, if any: of several alike, the one selected before. The list itself stays: this also runs while it is being picked from.</summary>
 		void Mark()
 		{
-			m_selected = null;
-			int at = 0;
-			int row = 1;
-			foreach (KeyValuePair<string, Outfit> o in m_appearance.OutfitsOf(m_kit.Name))
-			{
-				if (m_selected == null && o.Value.Same(m_outfit))
-				{
-					m_selected = o.Key;
-					at = row;
-				}
-				row++;
-			}
-			m_picker.SelectItemByKey(at, sendEvent: false);
+			Clothes clothes = Bodies.ClothesFor(m_kit);
+			SortedDictionary<string, Outfit> outfits = m_appearance.OutfitsOf(m_kit.Name);
+			List<string> alike = outfits.Keys.Where(name => outfits[name].Same(clothes, m_outfit)).ToList();
+			if (m_selected == null || !alike.Contains(m_selected))
+				m_selected = alike.FirstOrDefault();
+			m_picker.SelectItemByKey(m_selected == null ? 0 : 1 + outfits.Keys.ToList().IndexOf(m_selected), sendEvent: false);
 			m_deleteButton.Enabled = m_selected != null;
 		}
 
@@ -110,8 +102,10 @@ namespace CharacterCreator
 		{
 			var names = new List<string>(m_appearance.OutfitsOf(m_kit.Name).Keys);
 			int i = (int)m_picker.GetSelectedKey() - 1;
-			if (i >= 0 && i < names.Count && names[i] != m_selected)
-				Wear(m_appearance.OutfitsOf(m_kit.Name)[names[i]]);
+			if (i < 0 || i >= names.Count || names[i] == m_selected)
+				return;
+			m_selected = names[i];
+			Wear(m_appearance.OutfitsOf(m_kit.Name)[m_selected]);
 		}
 
 		void OnSaveAs(MyGuiControlButton button)
@@ -146,6 +140,10 @@ namespace CharacterCreator
 				outfits.Remove(name);
 				if (before != null)
 					outfits.Add(name, before);
+			}
+			else if (outfit != null)
+			{
+				m_selected = name;
 			}
 			FillPicker();
 		}
