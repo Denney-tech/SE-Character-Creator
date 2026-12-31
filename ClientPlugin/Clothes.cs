@@ -33,6 +33,10 @@ namespace CharacterCreator
 		public const string FileName = "Clothes.xml";
 		public const string Boots = "Boots";    // the slot of footwear, which trousers of a lower layer are tucked into
 
+		/// <summary>The slots of underwear. A character always has some on: where nothing else is chosen, that of its template.</summary>
+		public const string Underwear = "Underwear";
+		public const string UnderwearTop = "UnderwearTop";
+
 		/// <summary>What the material names of pieces that hang loose end in.</summary>
 		public const string Loose = "_Loose";
 
@@ -73,13 +77,14 @@ namespace CharacterCreator
 
 		/// <summary>
 		/// What of these is worn on a kit's body, innermost first. Left out: Ids nobody knows, pieces that don't come for this kit
-		/// or were made for another version of it, and any whose slot an earlier one has taken.
+		/// or were made for another version of it, and any whose slot an earlier one has taken. Slots nothing is chosen for get what is worn
+		/// there by default. That is on the body's template already, so it is left out unless it is dyed; all: it is told too.
 		/// </summary>
-		public List<Worn> On(Kit kit, IEnumerable<string> ids, Outfit colours = null, Dye.Colours own = default)
+		public List<Worn> On(Kit kit, IEnumerable<string> ids, Outfit colours = null, Dye.Colours own = default, bool all = false)
 		{
 			var worn = new List<Worn>();
 			var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-			foreach (string id in ids)
+			foreach (string id in ids.Concat(m_pieces.Values.Where(p => p.IsDefault).Select(p => p.Id)))
 			{
 				Piece p = Find(id);
 				if (p == null || !p.Fits(kit, out Shape shape) || taken.Overlaps(p.Slots) || !File.Exists(shape.File))
@@ -91,7 +96,8 @@ namespace CharacterCreator
 					if (colours != null && Dye.Resolve(z, colours.Colour(p.Id, z.Id), own, out Dye.Paint paint))
 						w.Dyes.Add(z.Id, paint);
 				}
-				worn.Add(w);
+				if (all || !p.IsDefault || w.Dyes.Count > 0)
+					worn.Add(w);
 			}
 			worn.Sort((a, b) => a.Piece.Layer != b.Piece.Layer ? a.Piece.Layer.CompareTo(b.Piece.Layer) : string.CompareOrdinal(a.Piece.Id, b.Piece.Id));
 			return worn;
@@ -142,6 +148,7 @@ namespace CharacterCreator
 					IsLoose = (string)e.Attribute("Loose") == "1",
 					Clear = (string)e.Attribute("Clear") == "1",
 					Hard = Number(e, "Hard"),
+					IsDefault = (string)e.Attribute("Default") == "1",
 					IsFitted = (string)e.Attribute("Fitted") == "1",
 					IsSized = (string)e.Attribute("Sized") == "1",
 					Textures = Path.Combine(root, "Textures", Presets.Folder, Folder, Required(e, "Textures", path)),
@@ -176,6 +183,7 @@ namespace CharacterCreator
 			public string[] Slots;
 			public int Layer;
 			public bool Clear;
+			public bool IsDefault;          // the underwear on the body's template: worn when nothing else is
 			public float Hard;              // m: its parts up to this size are hard (pouches, buckles, plates) and never bend
 			public bool IsSized;            // those come in the wearer's size, as armour does
 			public bool IsFitted;           // it is drawn in under the chest
@@ -186,6 +194,8 @@ namespace CharacterCreator
 
 			/// <summary>Named after the slot, so the game's lists of materials to hide in first person can name it.</summary>
 			public string Material => Cloth.MaterialPrefix + Slots[0] + (IsLoose ? Loose : string.Empty);
+
+			public bool IsUnderwear => Takes(Underwear) || Takes(UnderwearTop);
 
 			public bool Takes(string slot) => Array.Exists(Slots, s => string.Equals(s, slot, StringComparison.OrdinalIgnoreCase));
 

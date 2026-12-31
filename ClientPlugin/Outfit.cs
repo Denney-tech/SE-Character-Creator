@@ -59,12 +59,13 @@ namespace CharacterCreator
 				m_colours.Remove(piece);
 		}
 
-		/// <summary>Puts a piece on and takes off whatever else is in its slots.</summary>
+		/// <summary>Puts a piece on and takes off whatever else is in its slots. What is worn by default needs no more than that.</summary>
 		public void PutOn(Clothes clothes, Clothes.Piece piece)
 		{
 			foreach (string slot in piece.Slots)
 				TakeOff(clothes, slot);
-			Pieces.Insert(0, piece.Id);
+			if (!piece.IsDefault)
+				Pieces.Insert(0, piece.Id);
 		}
 
 		/// <summary>Takes off what is in a slot. Pieces of a mod that isn't loaded stay: they come back with it.</summary>
@@ -78,6 +79,8 @@ namespace CharacterCreator
 				return false;
 			List<int> there = Pieces.ConvertAll(id => other.Pieces.FindIndex(o => string.Equals(o, id, StringComparison.OrdinalIgnoreCase)));
 			if (there.Contains(-1) || !Pieces.TrueForAll(p => SameColours(p, other)))
+				return false;
+			if (!clothes.Pieces.Where(p => p.IsDefault).All(p => SameColours(p.Id, other)))
 				return false;
 			for (int i = 0; i < Pieces.Count; i++)
 			{

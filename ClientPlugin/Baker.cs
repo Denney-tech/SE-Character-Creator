@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using BulletXNA.BulletCollision;
 using BulletXNA.LinearMath;
@@ -23,7 +24,7 @@ namespace CharacterCreator
 	public static class Baker
 	{
 		/// <summary>Bumped whenever a bake's output changes for the same inputs, so older cached models are not reused.</summary>
-		public const int BakeVersion = 12;
+		public const int BakeVersion = 13;
 
 		const string Bra = "CC_Base_WolgadeFemaleTop01";
 
@@ -35,6 +36,7 @@ namespace CharacterCreator
 		const float ClothMargin = 0.015f;   // m: the same for clothes beneath, which are often seen at an edge anyway
 		const float BaseReach = 0.05f;      // m: the same for underwear, which clothes may lie into, as it is as good as skin
 		const float BaseMargin = 0.01f;
+		const float WrapMargin = 0.02f;     // m: the same for the skin beneath underwear, which is close to it all over
 		const float ChestLow = 0.35f;       // from the hips to the neck: a chest is fullest between here ...
 		const float ChestHigh = 0.85f;      // ... and here
 		const float BraFront = 0.05f;       // m behind its foremost point: what a top has to cover to be worn without the bra
@@ -267,8 +269,41 @@ namespace CharacterCreator
 				string name = part.GetMaterialName();
 				if (name == BeardCards.SkinMaterial || name.StartsWith("CC_Body_", StringComparison.Ordinal))
 					skin.AddRange(part.m_indices.ConvertAll(i => source[i]));
-				else if (name.StartsWith("CC_Base_", StringComparison.Ordinal))
-					(name == Bra ? bra : underwear).AddRange(part.m_indices.ConvertAll(i => source[i]));
+			}
+			var hidden = new HashSet<int>();
+			var wraps = new List<List<int>>();      // each piece of underwear: the template's, or what is chosen in its place ...
+			var chosen = new List<List<int>>();     // ... and of those the ones that hide the skin beneath
+			foreach (MyMeshPartInfo part in parts)
+			{
+				string name = part.GetMaterialName();
+				if (!name.StartsWith("CC_Base_", StringComparison.Ordinal))
+					continue;
+				List<int> faces = part.m_indices.ConvertAll(i => source[i]);
+				if (clothes.Exists(c => c.Worn.Piece.Takes(name == Bra ? Clothes.UnderwearTop : Clothes.Underwear)))
+				{
+					hidden.UnionWith(faces);
+					continue;
+				}
+				(name == Bra ? bra : underwear).AddRange(faces);
+				if (name != Bra)
+					wraps.Add(faces);
+			}
+			Drape close = clothes.Exists(c => c.Worn.Piece.Takes(Clothes.UnderwearTop)) ? Chest(skin) : null;
+			var front = new List<int>();            // of a swimsuit: clothes are kept off it as off a bra
+			foreach (Dressed c in clothes)
+			{
+				if (!c.Worn.Piece.IsUnderwear)
+					continue;
+				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, none, none, null, c.Worn.Piece.Takes(Clothes.UnderwearTop) ? close : null, false, false);
+				List<int> faces = c.Cloth.Faces(c.First);
+				bool isBra = !c.Worn.Piece.Takes(Clothes.Underwear);
+				(isBra ? bra : underwear).AddRange(faces);
+				if (!isBra)
+					wraps.Add(faces);
+				if (!isBra && c.Worn.Piece.Takes(Clothes.UnderwearTop))
+					front.AddRange(faces);
+				if (!c.Worn.Piece.Clear)
+					chosen.Add(faces);
 			}
 			bool topped = clothes.Exists(c => c.Worn.Piece.Takes("Top") && !c.Worn.Piece.Clear);
 			topped &= !braStays;
@@ -276,12 +311,12 @@ namespace CharacterCreator
 			var straps = new List<int>();           // the bra's thin parts, which only show as specks through what is over them
 			if (bra.Count > 0)
 			{
-				float full = at[bra[0]].Y, front = float.MaxValue;
+				float full = at[bra[0]].Y, foremost = float.MaxValue;
 				foreach (int s in bra)
 				{
-					if (at[s].Z < front)
+					if (at[s].Z < foremost)
 					{
-						front = at[s].Z;
+						foremost = at[s].Z;
 						full = at[s].Y;
 					}
 				}
@@ -293,33 +328,28 @@ namespace CharacterCreator
 						cups.AddRange(new[] { bra[i], bra[i + 1], bra[i + 2] });
 				}
 			}
+			if (!topped)
+				cups.AddRange(front);
 			var body = new List<int>(skin);         // what the chest's cloth lies on
 			body.AddRange(cups);
-			Drape chest = null;
-			if (kit.Look.Base == Rig.Female)
-			{
-				var trunk = new List<int>();
-				for (int i = 0; i + 2 < body.Count; i += 3)
-				{
-					if (!arm[body[i]] && !arm[body[i + 1]] && !arm[body[i + 2]])
-						trunk.AddRange(new[] { body[i], body[i + 1], body[i + 2] });
-				}
-				chest = Drape.Over(trunk, at, MathHelper.Lerp(hips, neck, ChestLow), MathHelper.Lerp(hips, neck, ChestHigh));
-			}
+			Drape chest = Chest(body);
 			var feet = new List<int>();
 			for (int i = 0; i + 2 < skin.Count; i += 3)
 			{
 				if (Math.Max(bare[skin[i]].Y, Math.Max(bare[skin[i + 1]].Y, bare[skin[i + 2]].Y)) < Cloth.Ankle)
 					feet.AddRange(new[] { skin[i], skin[i + 1], skin[i + 2] });
 			}
-			var hidden = new HashSet<int>();
 			var beneath = new HashSet<int>();       // underwear with a piece over it, edges and all
+			var outer = new List<int>(underwear);
+			outer.AddRange(cups);
 			foreach (Dressed c in clothes)
 			{
+				if (c.Worn.Piece.IsUnderwear)
+					continue;
 				bool shoes = c.Worn.Piece.Takes(Clothes.Boots);
 				bool plates = c.Worn.Piece.Takes("Armour");       // hard, with room for what is beneath
 				bool boots = c.Worn.Piece.Slots.Length == 1 && c.Worn.Piece.Slots[0] == Clothes.Boots;     // not armour that has some
-				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, plates && !c.Worn.Piece.Clear ? none : cups, boots ? none : under, c.Worn.Piece.IsLoose ? hips : (float?)null, plates ? null : chest, shoes, c.Worn.Piece.IsFitted);
+				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, plates && !c.Worn.Piece.Clear ? none : cups, boots ? none : c.Worn.Piece.IsLoose ? new List<int>(outer.Concat(under)) : under, c.Worn.Piece.IsLoose ? hips : (float?)null, plates ? null : chest, shoes, c.Worn.Piece.IsFitted);
 				List<int> faces = c.Cloth.Faces(c.First);
 				if (boots && worn.Count > 0)
 					Garments.Tuck(worn, Garments.Outside(faces, skin, at, CoverReach), at, TuckRoom, CoverReach);
@@ -335,11 +365,14 @@ namespace CharacterCreator
 						covered.UnionWith(Garments.Covered(feet, c.Cloth.Uppers(c.First), at, CoverReach, OpeningMargin, bothSides: true, through: CoverReach));
 					covered.UnionWith(Garments.Against(underwear, faces, at, BaseReach, BaseMargin));
 					covered.UnionWith(Garments.Against(bra, faces, at, BaseReach, CoverMargin));
-					beneath.UnionWith(Garments.Against(underwear, faces, at, BaseReach, 0));
+					if (!c.Worn.Piece.IsLoose) // a skirt can be seen in under
+						beneath.UnionWith(Garments.Against(underwear, faces, at, BaseReach, 0));
 					foreach (Dressed inner in clothes)
 					{
 						if (inner.First == c.First)
 							break;
+						if (inner.Worn.Piece.IsUnderwear)
+							continue;
 						List<int> cloth = inner.Cloth.Faces(inner.First);
 						HashSet<int> gone = Garments.Covered(cloth, faces, at, CoverReach, ClothMargin, bothSides: true);
 						(inner.Worn.Piece.IsLoose ? hidden : covered).UnionWith(gone);      // a dress under a coat goes with it, trousers don't
@@ -350,24 +383,37 @@ namespace CharacterCreator
 				}
 				under.AddRange(Garments.Outside(faces, skin, at, CoverReach));
 			}
-			foreach (MyMeshPartInfo part in parts)
+			if (topped)
+				hidden.UnionWith(bra);
+			foreach (List<int> faces in wraps)
 			{
-				if (part.GetMaterialName() == Bra)
-				{
-					if (topped)
-						hidden.UnionWith(bra);
-					continue;
-				}
-				if (!part.GetMaterialName().StartsWith("CC_Base_", StringComparison.Ordinal))
-					continue;
-				var own = new HashSet<int>(part.m_indices.ConvertAll(i => source[i]));
+				var own = new HashSet<int>(faces);
 				int count = 0;
 				foreach (int s in own)
 					count += beneath.Contains(s) ? 1 : 0;
 				if (count > BaseCovered * own.Count)
 					hidden.UnionWith(own);
 			}
+			foreach (List<int> faces in chosen)
+			{
+				if (!hidden.IsSupersetOf(faces))
+					hidden.UnionWith(Garments.Covered(skin, faces, at, CoverReach, WrapMargin));
+			}
 			return hidden;
+
+			// the chest of these faces, for cloth to lie over; a man's needs none
+			Drape Chest(List<int> of)
+			{
+				if (kit.Look.Base != Rig.Female)
+					return null;
+				var trunk = new List<int>();
+				for (int i = 0; i + 2 < of.Count; i += 3)
+				{
+					if (!arm[of[i]] && !arm[of[i + 1]] && !arm[of[i + 2]])
+						trunk.AddRange(new[] { of[i], of[i + 1], of[i + 2] });
+				}
+				return Drape.Over(trunk, at, MathHelper.Lerp(hips, neck, ChestLow), MathHelper.Lerp(hips, neck, ChestHigh));
+			}
 		}
 
 		/// <summary>Whether a top covers the foremost part of a bra and reaches below it.</summary>

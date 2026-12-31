@@ -6,6 +6,8 @@ gloss: how smooth it is, 0..1        metal: how much of it is metal, 0..1       
 loose: 1 for what hangs round the legs, as skirts and coats do
 hard: parts of it that aren't joined to the rest and are no larger than this (m) never bend or change size: pouches, buckles, plates
 sized: 1 if those come in the wearer's size, as armour does: larger or smaller as a whole
+default: 1 for the underwear that is on the kits' templates already: what is worn where nothing else is chosen
+states: what its own file says of the licence, where the page says CC BY, which counts
 fitted: 1 to draw it in to the chest and beneath it, for a dress made too wide there
 colour: in place of its picture (red, green, blue), for one with a logo on it; its folds stay
 page: where it is said to be CC0, when its own file says nothing of a licence
@@ -15,7 +17,7 @@ PACKS = "https://static.makehumancommunity.org/assets/assetpacks/"
 BOTH = ("Female", "Male")
 WOMEN = ("Female",)
 MEN = ("Male",)
-TUCKED, SHOES, LEGS, SHIRT, HIGH, JACKET, COAT, PLATES = 10, 15, 20, 30, 35, 40, 45, 50       # layers
+UNDER, TUCKED, SHOES, LEGS, SHIRT, HIGH, JACKET, COAT, PLATES = 5, 10, 15, 20, 30, 35, 40, 45, 50       # layers
 
 
 def table(rows):
@@ -58,4 +60,10 @@ CLOTHES = table((
     ("cc.flats", "toigo_ballet_flats", "Ballet flats", "Boots", SHOES, WOMEN, {"gloss": 0.45}),
     ("cc.gloves", "toigo_gloves_short", "Gloves", "Gloves", SHOES, BOTH, {"gloss": 0.35}),
     ("cc.gloves-long", "toigo_gloves_long", "Long gloves", "Gloves", SHOES, WOMEN, {"gloss": 0.35}),
+    ("cc.bra", "wolgade_female_top_01", "Simple top", "UnderwearTop", UNDER, WOMEN, {"default": 1}),
+    ("cc.briefs", "wolgade_female_panties_01", "Simple briefs", "Underwear", UNDER, WOMEN, {"default": 1}),
+    ("cc.shorts-high", "own_shorts_high", "High shorts", "Underwear", UNDER, WOMEN),
+    ("cc.boxers", "own_boxers", "Boxer briefs", "Underwear", UNDER, MEN, {"default": 1}),
+    ("cc.trunks", "own_trunks_short", "Short trunks", "Underwear", UNDER, MEN),
+    ("cc.briefs-m", "own_briefs", "Briefs", "Underwear", UNDER, MEN),
 ))

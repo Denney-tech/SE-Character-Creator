@@ -47,14 +47,14 @@ files. The plugin uses the assemblies of the player's own installed copy, and it
 - The Viking beard and Viking moustache by Rehman Polanski (CC0), from the MakeHuman community's
   [Bodyparts 05](https://static.makehumancommunity.org/assets/assetpacks/bodyparts05.html) pack.
 - The main mod's clothes (CC0; listed in [tools/clothes_items.py](tools/clothes_items.py)): MakeHuman's own, and community items by
-  Cortu, MRT, MatCreator and Rehman Polanski, from the [asset packs](https://static.makehumancommunity.org/assets/assetpacks.html).
+  Cortu, MRT, MatCreator, Rehman Polanski and wolgade, from the [asset packs](https://static.makehumancommunity.org/assets/assetpacks.html).
 
 ## In the Extras mod only
 
 These MakeHuman community items are shared under Creative Commons Attribution, not under this project's licence. They were
 changed: fitted to our characters, some thinned or with clips and ornaments left out. The hair's pictures were turned into grey
 maps that take the chosen hair colour, the clothes' were made smaller and cut to what shows, the coveralls' replaced by a plain
-colour, the curved seams on the jeans' back pockets and makers' names on labels, buttons and shoes taken out; low crotches were raised
+colour, the curved seams on the jeans' back pockets and makers' names on labels, buttons, waistbands and shoes taken out; low crotches were raised
 and shoes' soles made level. Players can change the clothes' colours. The authors don't endorse this project. "CC BY" without a version
 is how the author states it; the current licence text is at <https://creativecommons.org/licenses/by/4.0/>.
 
