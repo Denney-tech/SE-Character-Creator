@@ -23,6 +23,7 @@ namespace CharacterCreator
 
 		static readonly string[] s_offOn = { "Off", "On" };
 
+		readonly Kit m_kit;
 		readonly Clothes m_clothes;
 		readonly Outfit m_outfit;
 		readonly bool m_suitAllowed;
@@ -35,6 +36,7 @@ namespace CharacterCreator
 		/// <summary>suitAllowed: whether the space suit may be put on or taken off here. middle: where a piece's colours open, on the screen.</summary>
 		public OutfitRows(Kit kit, Outfit outfit, bool suitAllowed, Action changed, Vector2 middle)
 		{
+			m_kit = kit;
 			m_clothes = Bodies.ClothesFor(kit);
 			m_outfit = outfit;
 			m_suitAllowed = suitAllowed;
@@ -64,9 +66,11 @@ namespace CharacterCreator
 
 		public float Height => (m_rows.Count + 2) * RowHeight;
 
-		/// <summary>Whether a kit has any clothes in this world.</summary>
+		/// <summary>Whether there is anything to choose for a kit in this world: clothes, or the suit.</summary>
 		public static bool Any(Kit kit)
 		{
+			if (Dress.HasSuit(kit))
+				return true;
 			foreach (Clothes.Piece p in Bodies.ClothesFor(kit).Pieces)
 			{
 				if (p.Fits(kit, out _))
@@ -121,11 +125,12 @@ namespace CharacterCreator
 		public void Show()
 		{
 			m_suit.SelectItemByKey(m_outfit.Suit ? 1 : 0, sendEvent: false);
+			List<Clothes.Worn> worn = m_clothes.On(m_kit, m_outfit.Pieces);
 			foreach (Row row in m_rows)
 			{
-				int worn = Worn(row);
-				row.List.SelectItemByKey(worn, sendEvent: false);
-				row.Colours.Enabled = worn > 0 && row.Pieces[worn - 1].Zones.Count > 0;
+				row.Worn = 1 + row.Pieces.FindIndex(p => worn.Exists(w => w.Piece == p));
+				row.List.SelectItemByKey(row.Worn, sendEvent: false);
+				row.Colours.Enabled = row.Worn > 0 && row.Pieces[row.Worn - 1].Zones.Count > 0;
 			}
 			m_note.Text = m_outfit.Suit ? "The clothes are under the suit. They show once it is off." : string.Empty;
 		}
@@ -149,22 +154,10 @@ namespace CharacterCreator
 			return "also " + string.Join(", ", others);
 		}
 
-		/// <summary>The row's entry that is worn: 0 for nothing, then its pieces. The first of the outfit's counts, as when it is baked.</summary>
-		int Worn(Row row)
-		{
-			foreach (string id in m_outfit.Pieces)
-			{
-				int i = row.Pieces.FindIndex(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
-				if (i >= 0)
-					return i + 1;
-			}
-			return 0;
-		}
-
 		void Pick(Row row)
 		{
 			int picked = (int)row.List.GetSelectedKey();
-			if (picked == Worn(row))
+			if (picked == row.Worn)
 				return;
 			if (picked == 0)
 				m_outfit.TakeOff(m_clothes, row.Slot);
@@ -175,9 +168,8 @@ namespace CharacterCreator
 
 		void Colour(Row row)
 		{
-			int worn = Worn(row);
-			if (worn > 0)
-				MyGuiSandbox.AddScreen(new ColourScreen(m_middle, row.Pieces[worn - 1], m_outfit, Changed));
+			if (row.Worn > 0)
+				MyGuiSandbox.AddScreen(new ColourScreen(m_middle, row.Pieces[row.Worn - 1], m_outfit, Changed));
 		}
 
 		void Changed()
@@ -192,6 +184,7 @@ namespace CharacterCreator
 			public List<Clothes.Piece> Pieces;
 			public MyGuiControlCombobox List;
 			public MyGuiControlButton Colours;
+			public int Worn;            // the entry that is worn, as when it is baked: 0 for nothing, then the pieces
 		}
 	}
 }
