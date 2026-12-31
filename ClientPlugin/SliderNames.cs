@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace CharacterCreator
 {
@@ -244,6 +245,10 @@ namespace CharacterCreator
 			public Shapes.Control Control;
 			public IReadOnlyList<Look.Choice> Choices;
 
+			bool Degrees => Control.High > 1;
+
+			bool Percent => Control.Low >= 0 && Page != Body;
+
 			/// <summary>The value as the screen shows it: a style's name, a hue in degrees, or -100 to 100 with 0 at the base.</summary>
 			public string Show(float value)
 			{
@@ -256,14 +261,24 @@ namespace CharacterCreator
 					}
 					return Control.Name == Look.Hair ? "Shaved" : Control.Name == Look.Beard ? "Clean-shaven" : "None";
 				}
-				if (Control.High > 1)
-					return (int)Math.Round(value) + "\u00B0";
-				if (Control.Low >= 0 && Page != Body)
-					return (int)Math.Round(100 * value) + "%";
-				bool high = Control.Lean(value, out float t);
-				int p = (int)Math.Round(100 * t);
-				return p == 0 ? "0" : high ? "+" + p : "-" + p;
+				int p = (int)Math.Round(Number(value));
+				return Degrees ? p + "\u00B0" : Percent ? p + "%" : p > 0 ? "+" + p : p.ToString(CultureInfo.InvariantCulture);
 			}
+
+			/// <summary>The number the screen shows for a value, not rounded; not for styles.</summary>
+			public float Number(float value)
+			{
+				if (Degrees)
+					return value;
+				if (Percent)
+					return 100 * value;
+				bool high = Control.Lean(value, out float t);
+				return high ? 100 * t : -100 * t;
+			}
+
+			/// <summary>The value for a number as the screen shows it.</summary>
+			public float Value(float number) =>
+				Degrees ? number : Percent ? number / 100 : Control.Base + (number / 100 * (number > 0 ? Control.High - Control.Base : Control.Base - Control.Low));
 		}
 	}
 }
