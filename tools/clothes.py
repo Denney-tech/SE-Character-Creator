@@ -55,6 +55,7 @@ HANGS = 0.35               # m: ... and down the legs
 UPPER = 0.04               # m over the ground: how far up a shoe its sole's levelling reaches
 CAP = 0.008                # m between the toes and the tip of a shoe
 THIN = 0.006               # m: the least sole
+EDGE = 0.001               # m: over how little height the levelling ends at least
 LARGEST = 1024             # px; see tools/textures.py
 FIELDS = {"normal": "normalmapTexture", "ao": "aomapTexture"}
 
@@ -251,7 +252,7 @@ def level(at):
         parts_y = [at[low & (along >= p) & (along < q), 1] for p, q in parts]
         ground = min([np.percentile(y, 3) for y in parts_y] + [-THIN])
         under = np.array([max(y.min(), ground) for y in parts_y])
-        bottom = np.minimum(np.interp(along, parts.mean(1), under), UPPER - THIN)          # all of the way there, less of it higher up
+        bottom = np.minimum(np.interp(along, parts.mean(1), under), UPPER - EDGE)          # all of the way there, less of it higher up
         tilt = np.interp(along, parts.mean(1), ground - under)
         at[low, 1] += (tilt * np.clip((UPPER - at[:, 1]) / (UPPER - bottom), 0, 1))[low]
         at[low, 1] = np.maximum(at[low, 1], ground)

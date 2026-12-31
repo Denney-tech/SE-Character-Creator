@@ -65,7 +65,7 @@ namespace CharacterCreator
 		readonly double[] m_lift = new double[2];   // how much higher each foot goes than the clip has it on this skeleton
 		readonly HairMotion m_hair;     // null: no long hair
 		double m_anchor;
-		double m_hang = 1;      // how much hanging arms are moved: none with a tool, in a seat or on a ladder
+		double m_hang = double.NaN; // how much hanging arms are moved: none with a tool, in a seat or on a ladder; not known before the first pose
 		bool m_onLadder;         // the anchored pose is the ladder's, until it has let go
 
 		public Adapter(Rig rig)
@@ -399,7 +399,7 @@ namespace CharacterCreator
 		{
 			Rig r = Rig;
 			double hang = handsStay ? 0 : 1;
-			m_hang = dt > 0 ? m_hang + ((hang - m_hang) * (1 - Math.Exp(-AnchorRate * dt))) : hang;
+			m_hang = dt > 0 && !double.IsNaN(m_hang) ? m_hang + ((hang - m_hang) * (1 - Math.Exp(-AnchorRate * dt))) : hang;
 			for (int side = 0; side < 2; side++)
 			{
 				Rig.Arm arm = r.Arms[side];

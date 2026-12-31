@@ -114,6 +114,7 @@ def main(mod, out, views, columns, variants, clip, time, character, extras, port
             sheet.paste(im, (x, y + 22))
             x += im.width
     sheet.save(out)
+    shutil.rmtree(work, ignore_errors=True)             # a failed run's stays, to look into
     print("wrote", out, sheet.size)
 
 
