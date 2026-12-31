@@ -453,7 +453,7 @@ namespace CharacterCreator
 				float near = float.MaxValue;
 				foreach (int r in rim)
 					near = Math.Min(near, (m_at[r] - p).LengthSquared());
-				return MathHelper.Clamp(Math.Max((p.Y - Ankle) / OpeningFade, (OpeningWidth - (float)Math.Sqrt(near)) / OpeningFade)) + 1, 0, 1);
+				return MathHelper.Clamp(Math.Max((p.Y - Ankle) / OpeningFade, (OpeningWidth - (float)Math.Sqrt(near)) / OpeningFade) + 1, 0, 1);
 			});
 		}
 
