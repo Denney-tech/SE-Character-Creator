@@ -52,7 +52,7 @@ def run(cmd, **kw):
 
 def main(mod, out, views, columns, variants, clip, time, character, extras, port):
     mod = os.path.abspath(mod)
-    work = os.path.join(ROOT, "build", "preview", "%s_%08x" % (os.path.splitext(os.path.basename(out))[0], zlib.crc32(os.path.abspath(out).encode())))
+    work = os.path.join(ROOT, "build", "preview", "%s_%08x" % (os.path.splitext(os.path.basename(out))[0][:40], zlib.crc32(os.path.abspath(out).encode())))
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(os.path.join(work, "Data"))
     with open(os.path.join(mod, "Data", "Characters.sbc"), encoding="utf-8") as fh:
