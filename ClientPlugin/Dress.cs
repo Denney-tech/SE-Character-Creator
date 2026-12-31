@@ -25,12 +25,12 @@ namespace CharacterCreator
 		public bool IsBare => Suit == null && Worn.Count == 0;
 
 		/// <summary>What of an outfit this kit's body can wear in this world.</summary>
-		public static Dress For(Kit kit, Clothes clothes, Outfit outfit)
+		public static Dress For(Kit kit, Clothes clothes, Outfit outfit, Dye.Colours own)
 		{
 			if (outfit == null)
 				return None;
 			string suit = outfit.Suit ? SuitFile(kit) : null;
-			return suit != null ? new Dress(suit, new List<Clothes.Worn>()) : new Dress(null, clothes.On(kit, outfit.Pieces));
+			return suit != null ? new Dress(suit, new List<Clothes.Worn>()) : new Dress(null, clothes.On(kit, outfit.Pieces, outfit, own));
 		}
 
 		/// <summary>The game's own suit model for a kit; null when the game doesn't have it.</summary>

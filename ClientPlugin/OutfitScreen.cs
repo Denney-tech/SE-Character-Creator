@@ -51,7 +51,7 @@ namespace CharacterCreator
 			m_deleteButton = Button(new Vector2(0.54f, presetRow), "Delete", "Delete this outfit", OnDelete, MyGuiControlButtonStyleEnum.Small);
 			Controls.Add(m_deleteButton);
 
-			m_rows = new OutfitRows(m_kit, m_outfit, suitAllowed: true, changed: OnChanged);
+			m_rows = new OutfitRows(m_kit, m_outfit, suitAllowed: true, changed: OnChanged, middle: m_position + (size / 2));
 			m_rows.AddTo(Controls, new Vector2(Left, 0.15f), size.X - (2 * Left));
 			FillPicker();
 
@@ -70,9 +70,7 @@ namespace CharacterCreator
 
 		void Wear(Outfit outfit)
 		{
-			m_outfit.Suit = outfit.Suit;
-			m_outfit.Pieces.Clear();
-			m_outfit.Pieces.AddRange(outfit.Pieces);
+			m_outfit.Take(outfit);
 			m_rows.Show();
 			OnChanged();
 		}

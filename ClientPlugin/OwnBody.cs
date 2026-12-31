@@ -4,8 +4,10 @@ using ParallelTasks;
 using Sandbox.Definitions;
 using Sandbox.Game.Entities.Character;
 using Sandbox.Game.World;
+using VRage.Game;
 using VRage.Game.Models;
 using VRage.Utils;
+using VRageMath;
 
 namespace CharacterCreator
 {
@@ -28,6 +30,9 @@ namespace CharacterCreator
 		static Dress s_wantedDress;
 		static bool s_wantedIsPreview;
 		static bool s_noted;                            // Bodies knows the character wears it
+
+		static Dye.Colours s_colours;                   // the character's and its faction's
+		static int s_colouredAt;
 
 		static Appearance s_appearance;                 // null: read the file again
 		static string s_previewKit;
@@ -95,6 +100,7 @@ namespace CharacterCreator
 				Know(character.Definition);
 				if (s_kit == null)
 					return;
+				Follow(character);
 				if (s_wanted == null)
 					Decide();
 				if (s_failed.Contains(s_wanted))
@@ -130,6 +136,28 @@ namespace CharacterCreator
 			{
 				s_off = true;
 				MyLog.Default.WriteLine("CharacterCreator: the sliders' body can't be put on the character, it keeps the one it has: " + e);
+			}
+		}
+
+		/// <summary>The colours clothes can take over from a character: its suit's, and its faction's two.</summary>
+		public static Dye.Colours ColoursOf(MyCharacter character)
+		{
+			var colours = default(Dye.Colours);
+			if (character == null)
+				return colours;
+			colours.Suit = Rgb(character.ColorMask);
+			MyFaction faction = MySession.Static?.Factions?.GetPlayerFaction(character.GetPlayerIdentityId());
+			if (faction != null)
+			{
+				colours.Faction = Rgb(faction.CustomColor);
+				colours.FactionIcon = Rgb(faction.IconColor);
+			}
+			return colours;
+
+			int Rgb(Vector3 mask)
+			{
+				Color c = MyColorPickerConstants.HSVOffsetToHSV(mask).HSVtoColor();
+				return (c.R << 16) | (c.G << 8) | c.B;
 			}
 		}
 
@@ -178,6 +206,20 @@ namespace CharacterCreator
 			}
 		}
 
+		/// <summary>Looks twice a second whether the character's or its faction's colours have changed.</summary>
+		static void Follow(MyCharacter character)
+		{
+			if (s_wanted != null && Environment.TickCount - s_colouredAt < 500)
+				return;
+			s_colouredAt = Environment.TickCount;
+			Dye.Colours now = ColoursOf(character);
+			if (now.Equals(s_colours))
+				return;
+			s_colours = now;
+			if (s_wantedDress != null && s_wantedDress.Worn.Count > 0)
+				s_wanted = null;
+		}
+
 		static void Decide()
 		{
 			if (s_appearance == null)
@@ -196,7 +238,7 @@ namespace CharacterCreator
 			bool shaping = s_wantedIsPreview && s_preview != null;
 			s_wantedValues = shaping ? s_preview : Appearance.Over(s_preset, s_appearance.Body(s_kit.Name));
 			Outfit outfit = shaping ? null : s_wantedIsPreview ? s_previewOutfit : s_appearance.Outfit(s_kit.Name);
-			s_wantedDress = Dress.For(s_kit, Bodies.ClothesFor(s_kit), outfit);
+			s_wantedDress = Dress.For(s_kit, Bodies.ClothesFor(s_kit), outfit, s_colours);
 			s_wanted = Bodies.PathFor(s_kit, s_wantedValues, s_wantedDress);
 			if (s_failed.Contains(s_wanted) && !s_wantedDress.IsBare)
 			{

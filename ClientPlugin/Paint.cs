@@ -127,8 +127,8 @@ namespace CharacterCreator
 			}
 		}
 
-		/// <summary>A picture file, kept until Forget.</summary>
-		public static Picture Load(string file)
+		/// <summary>A picture file, kept until Forget; its alpha is 0 unless asked for.</summary>
+		public static Picture Load(string file, bool alpha = false)
 		{
 			lock (s_pictures)
 			{
@@ -139,7 +139,7 @@ namespace CharacterCreator
 				if (image.Data is uint[] colour)
 				{
 					p.Pixels = colour;
-					for (int i = 0; i < colour.Length; i++)
+					for (int i = 0; i < colour.Length && !alpha; i++)
 						colour[i] &= 0xFFFFFF;
 				}
 				else if (image.Data is byte[] grey)
@@ -174,6 +174,18 @@ namespace CharacterCreator
 				float k = (n + (hue / 60f)) % 6f;
 				return brightness - (brightness * saturation * Math.Max(0, Math.Min(1, Math.Min(k, 4 - k))));
 			}
+		}
+
+		/// <summary>The same the other way round, from 0xRRGGBB.</summary>
+		public static void Hsb(int rgb, out float hue, out float saturation, out float brightness)
+		{
+			float r = ((rgb >> 16) & 255) / 255f;
+			float g = ((rgb >> 8) & 255) / 255f;
+			float b = (rgb & 255) / 255f;
+			brightness = Math.Max(r, Math.Max(g, b));
+			float spread = brightness - Math.Min(r, Math.Min(g, b));
+			saturation = brightness > 0 ? spread / brightness : 0;
+			hue = spread <= 0 ? 0 : brightness == r ? 60 * ((((g - b) / spread) + 6) % 6) : brightness == g ? 60 * (((b - r) / spread) + 2) : 60 * (((r - g) / spread) + 4);
 		}
 
 		/// <summary>The share of each ancestry: what the controls give, the rest evenly; more than all of it is scaled down.</summary>

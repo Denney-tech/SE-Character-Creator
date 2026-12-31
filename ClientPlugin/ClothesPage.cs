@@ -33,7 +33,7 @@ namespace CharacterCreator
 			Outfit outfit = Appearance.Load().Outfit(kit.Name)?.Copy() ?? new Outfit();
 			bool locker = AtLocker();
 			page.Controls.Add(new MyGuiControlLabel(s_corner, text: "What you wear", font: "White"));
-			var rows = new OutfitRows(kit, outfit, locker, () => Keep(kit, outfit));
+			var rows = new OutfitRows(kit, outfit, locker, () => Keep(kit, outfit), new Vector2(0.5f, 0.5f));
 			rows.AddTo(page.Controls, s_corner + new Vector2(0, 0.025f), 0.42f);
 			page.Controls.Add(new MyGuiControlLabel(
 				s_corner + new Vector2(0, 0.035f + rows.Height),
