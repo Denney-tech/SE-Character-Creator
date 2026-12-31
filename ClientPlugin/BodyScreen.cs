@@ -60,6 +60,8 @@ namespace CharacterCreator
 		string m_page = SliderNames.Body;
 		string m_area = SliderNames.Face;       // what the Advanced page shows
 		Heritage m_heritage;                    // null: the kit has none, no limits
+		Dictionary<string, float> m_before;     // the values before an ethnicity was picked ...
+		Dictionary<string, float> m_given;      // ... and what it made of them
 		MyGuiControlCombobox m_presetPicker;
 		MyGuiControlButton m_deleteButton;
 		Choice m_selected;
@@ -201,12 +203,17 @@ namespace CharacterCreator
 		/// <summary>
 		/// Moves to another ethnicity: whatever any of them sets starts where this one has it, and the rest comes within its
 		/// limits. Colours of hair and eyes stay when they are common there too. Any changes nothing and only lifts the limits.
+		/// Until something else changes, the next one starts from the same values: those stepped past on the way leave no trace.
 		/// </summary>
 		void PickHeritage(Heritage heritage)
 		{
 			m_heritage = heritage;
+			if (m_given == null || m_given.Count != m_values.Count || !m_given.All(v => m_values.TryGetValue(v.Key, out float now) && now == v.Value))
+				m_before = new Dictionary<string, float>(m_values, StringComparer.OrdinalIgnoreCase);
 			if (heritage.Id != 0)
 			{
+				foreach (KeyValuePair<string, float> v in m_before)
+					m_values[v.Key] = v.Value;
 				foreach (Heritage g in m_kitPresets.Heritages(m_kit.Name))
 				{
 					foreach (KeyValuePair<string, Heritage.Range> set in g.Ranges)
@@ -226,6 +233,7 @@ namespace CharacterCreator
 					m_values[Look.Eyes] = heritage.EyeColours[0];
 			}
 			Pick(new Dictionary<string, float>(m_values, StringComparer.OrdinalIgnoreCase), all: false);
+			m_given = new Dictionary<string, float>(m_values, StringComparer.OrdinalIgnoreCase);
 		}
 
 		void ResetAll()
