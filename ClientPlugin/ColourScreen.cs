@@ -43,7 +43,10 @@ namespace CharacterCreator
 			m_changed = changed;
 			m_colours = OwnBody.ColoursOf(MySession.Static?.LocalCharacter);
 			CanHideOthers = false;
-			EnabledBackgroundFade = false;
+			// The game draws what is under a screen that has the focus only if it fades it, and what is under this one draws the
+			// character. The fade can't be seen: it would change the colours.
+			EnabledBackgroundFade = true;
+			m_backgroundFadeColor = Color.Transparent;
 			CloseButtonEnabled = true;
 			RecreateControls(constructor: true);
 		}
