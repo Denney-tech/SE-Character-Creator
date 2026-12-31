@@ -34,11 +34,11 @@ namespace CharacterCreator
 		/// Moves the points of cloth (faces, in the numbers of pos) out until each has its room to the skin; skin further away than reach
 		/// doesn't count. The neighbours share each push, so no spikes appear. ends: the skin is another piece of cloth, and what is
 		/// beside its edge, not over it, stays where it is. twins: for each point those of the cloth's other layers there, which are
-		/// pushed as far as it is.
+		/// pushed as far as it is. gives: how much of a push each point takes, 0 for what is stiff.
 		/// </summary>
-		public static void KeepOff(List<int> cloth, IList<int> skin, Vector3[] pos, Func<int, float> room, float reach, bool ends = false, Func<int, int[]> twins = null)
+		public static void KeepOff(List<int> cloth, IList<int> skin, Vector3[] pos, Func<int, float> room, float reach, bool ends = false, Func<int, int[]> twins = null, Func<int, float> gives = null)
 		{
-			new Fitting(cloth, skin) { Ends = ends, Twins = twins }.Push(pos, room, reach);
+			new Fitting(cloth, skin) { Ends = ends, Twins = twins, Gives = gives }.Push(pos, room, reach);
 		}
 
 		/// <summary>Draws the points of cloth in until each is beneath what goes over it, as trousers are tucked into a boot. The neighbours share each move.</summary>
@@ -91,10 +91,11 @@ namespace CharacterCreator
 
 		/// <summary>
 		/// The points of under that over hides: just beneath it, facing the same way, and further than margin from any edge of it, so
-		/// nothing shows that can be seen in at a neck, a sleeve or a hem. bothSides: whichever way it faces, as cloth with a lining does.
+		/// nothing shows that can be seen in at a neck, a sleeve or a hem. bothSides: whichever way it faces, as cloth with a lining does. through:
+		/// how far it may come out of it and still be hidden, as toes in a stiff shoe may.
 		/// </summary>
-		public static HashSet<int> Covered(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin, bool bothSides = false) =>
-			Under(under, over, at, reach, margin, (hit, normal) => hit.Height <= Touching && (bothSides || Vector3.Dot(hit.Normal, normal) >= 0));
+		public static HashSet<int> Covered(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin, bool bothSides = false, float through = Touching) =>
+			Under(under, over, at, reach, margin, (hit, normal) => hit.Height <= through && (bothSides || Vector3.Dot(hit.Normal, normal) >= 0));
 
 		static HashSet<int> Under(IList<int> under, IList<int> over, Vector3[] at, float reach, float margin, Func<Hit, Vector3, bool> hides)
 		{
@@ -134,6 +135,7 @@ namespace CharacterCreator
 			public bool Ends;
 			public bool Beneath;       // the cloth belongs under the other surface, not over it
 			public Func<int, int[]> Twins;
+			public Func<int, float> Gives;
 
 			readonly Surface m_cloth;
 			readonly Surface m_skin;
@@ -212,6 +214,14 @@ namespace CharacterCreator
 					push[i] = by;
 			}
 
+			void Hold(Vector3[] push)
+			{
+				if (Gives == null)
+					return;
+				for (int i = 0; i < push.Length; i++)
+					push[i] *= Gives(m_cloth.From(i));
+			}
+
 			void Push(float[] gap, float reach)
 			{
 				int count = gap.Length;
@@ -232,6 +242,7 @@ namespace CharacterCreator
 					if (!any)
 						break;
 					Together(push);
+					Hold(push);
 					Share(push);
 					for (int i = 0; i < count; i++)
 						m_cloth.Points[i] += push[i];
@@ -312,6 +323,7 @@ namespace CharacterCreator
 						if (next[i].LengthSquared() < needed[i].LengthSquared())
 							next[i] = needed[i];
 					}
+					Hold(next);
 					Array.Copy(next, push, push.Length);
 				}
 			}

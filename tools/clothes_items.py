@@ -12,7 +12,7 @@ PACKS = "https://static.makehumancommunity.org/assets/assetpacks/"
 BOTH = ("Female", "Male")
 WOMEN = ("Female",)
 MEN = ("Male",)
-TUCKED, SHOES, LEGS, SHIRT, HIGH, JACKET, PLATES = 10, 15, 20, 30, 35, 40, 50       # layers
+TUCKED, SHOES, LEGS, SHIRT, HIGH, JACKET, COAT, PLATES = 10, 15, 20, 30, 35, 40, 45, 50       # layers
 
 
 def table(rows):

@@ -37,6 +37,14 @@ namespace CharacterCreator
 		const double SuitBottom = 0.183; // m: ... and under the bottom
 		const double ReachShare = 0.98;  // of an arm's straight length, the most IK asks of it
 
+		const double SuitElbow = 0.186;  // m: from the middle of the game's suit to its side where an elbow hangs
+		const double Beside = 0.12;      // m: an arm this near the body's side, or nearer, hangs there ...
+		const double Away = 0.35;        // ... and one this far off doesn't
+		const double Before = 0.04;      // m: one that reaches in over the side by this still hangs there ...
+		const double Across = 0.14;      // ... and by this it is in front of the body or behind it
+		const double MinRoom = 0.01;     // m: the least between a hanging arm and the body
+		const double MaxHang = 0.14;     // m: the most an arm is moved to hang right
+
 		static readonly double[] NeckShare = { 0.3, 0.6, 0.9, 1.0 };   // cumulative share of the gaze turn: Neck, Neck2, Neck3, Head
 
 		readonly M3[] m_local;
@@ -57,6 +65,7 @@ namespace CharacterCreator
 		readonly double[] m_lift = new double[2];   // how much higher each foot goes than the clip has it on this skeleton
 		readonly HairMotion m_hair;     // null: no long hair
 		double m_anchor;
+		double m_hang = double.NaN; // how much hanging arms are moved: none with a tool, in a seat or on a ladder; not known before the first pose
 		bool m_onLadder;         // the anchored pose is the ladder's, until it has let go
 
 		public Adapter(Rig rig)
@@ -155,6 +164,12 @@ namespace CharacterCreator
 				result[i].Rotation = q;
 				result[i].Translation = m_t[i].ToVector3();
 			}
+		}
+
+		static double Smooth(double f)
+		{
+			f = Math.Min(1, Math.Max(0, f));
+			return f * f * (3 - (2 * f));
 		}
 
 		static V3 Lerp(V3 a, V3 b, double f) => a + ((b - a) * f);
@@ -383,6 +398,8 @@ namespace CharacterCreator
 		void SolveArms(float dt, bool handsStay, Settings s)
 		{
 			Rig r = Rig;
+			double hang = handsStay ? 0 : 1;
+			m_hang = dt > 0 && !double.IsNaN(m_hang) ? m_hang + ((hang - m_hang) * (1 - Math.Exp(-AnchorRate * dt))) : hang;
 			for (int side = 0; side < 2; side++)
 			{
 				Rig.Arm arm = r.Arms[side];
@@ -391,6 +408,8 @@ namespace CharacterCreator
 				V3 hand = Lerp(m_at0[arm.Palm], m_atRef[arm.Palm], m_anchor);
 				V3 pole = Lerp(m_at0[arm.Forearm1], m_atRef[arm.Forearm1], m_anchor);
 				M3 handR = m_worldRef[arm.Palm];
+				if (s.Contact && m_hang > 1e-3)
+					Hang(arm, ref hand, ref pole);
 				V3 dp = V3.Zero, de = V3.Zero;
 				if (s.Contact && r.LegProfiles != null)
 				{
@@ -414,6 +433,29 @@ namespace CharacterCreator
 				dp = m_handOffset[side] = Towards(m_handOffset[side], dp, follow, most);
 				de = m_elbowOffset[side] = Towards(m_elbowOffset[side], de, follow, most);
 				SolveTwoBone(m_local, arm.Upperarm, arm.Forearm1, arm.Palm, arm.Forearm3, hand + dp, handR, pole + de);
+			}
+		}
+
+		/// <summary>
+		/// The clips are made for the game's suit: on this body an arm that hangs at the side would sink into a broader one and stand
+		/// off a slimmer one. It hangs as far from this body's side as the suit's arm does from the suit's.
+		/// </summary>
+		void Hang(Rig.Arm arm, ref V3 hand, ref V3 elbow)
+		{
+			Rig r = Rig;
+			if (double.IsNaN(arm.WideElbow) || double.IsNaN(arm.WideHand))
+				return;
+			double fore = r.IsMale ? 0.059 : 0.047, palm = r.IsMale ? 0.027 : 0.023, hip = r.IsMale ? 0.226 : 0.243;     // of the game's suit
+			elbow += Shift(r.Ribcage, m_at0[arm.Forearm1], m_atRef[arm.Forearm1], SuitElbow + fore, arm.WideElbow + arm.RadiusFore);
+			hand += Shift(r.Pelvis, m_at0[arm.Palm], m_atRef[arm.Palm], hip + palm, arm.WideHand + arm.RadiusHand);
+
+			V3 Shift(int trunk, V3 at, V3 atRef, double wideRef, double wide)
+			{
+				V3 outward = m_worldRef[trunk] * (r.BindRw[trunk].T * new V3(Math.Sign(r.BindPw[arm.Upperarm].X), 0, 0));
+				double gap = V3.Dot(atRef - m_atRef[trunk], outward) - wideRef;
+				double share = Smooth((Away - gap) / (Away - Beside)) * Smooth((gap + Across) / (Across - Before)) * (1 - m_anchor) * m_hang;
+				double move = wide + Math.Max(gap, MinRoom) - V3.Dot(at - m_at0[trunk], outward);
+				return outward * (share * Math.Min(MaxHang, Math.Max(-MaxHang, move)));
 			}
 		}
 
