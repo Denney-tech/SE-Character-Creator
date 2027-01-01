@@ -44,6 +44,7 @@ import extras_clothes  # noqa: E402
 import kit  # noqa: E402
 import look  # noqa: E402
 import textures  # noqa: E402
+import clothes_weave  # noqa: E402
 from clothes_items import CLOTHES  # noqa: E402
 from clothes_zones import ALL, MARKS, METAL, ZONES  # noqa: E402
 
@@ -430,6 +431,11 @@ def write(path, item, clothes, ground):
         fh.write(bytes(blob))
     print("  %-22s %6d -> %5d triangles, %5d corners, %d bones, y %.3f..%.3f" % (item["id"], before, len(index), len(corner), len(used), at[:, 1].min(), at[:, 1].max()), flush=True)
     sole = max(0.0, -at[:, 1].min()) if "Boots" in item["slots"].split() else 0.0
+    p, t = at[faces[:, :, 0]], uvs[faces[:, :, 1]]
+    area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+    e, f = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    flat = np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0])
+    item["across"] = 1000 * float(np.sqrt(np.median(area[flat > 1e-9] / flat[flat > 1e-9])))        # mm the whole picture is wide on the body
     return sole, faces, uvs
 
 
@@ -574,6 +580,8 @@ def paint(item, clothes, out, faces, uvs, colours):
         raise SystemExit("error: tools/clothes_zones.py says nothing of %s" % known)
     px = unmarked(px, known)
     much = zones_of(known, px)
+    parts, mm = clothes_weave.of(known, much), item["across"] / size
+    px = clothes_weave.uneven(px, parts, mm)
     base = coloured(known, px, much, seen, colours)
     metal = sum((much[z] for z, (_, kind) in ZONES[known][0].items() if kind == METAL), np.zeros(seen.shape, np.float32))
     name = os.path.join(out, known)
@@ -594,6 +602,8 @@ def paint(item, clothes, out, faces, uvs, colours):
             ng[..., 1] = 255 - ng[..., 1]
     gloss = item.get("gloss", 0.25)
     ng[..., 3] = np.round(255 * (gloss + (max(gloss, SHINY) - gloss) * metal)) if metal.any() else round(255 * gloss)
+    if parts:
+        ng = clothes_weave.relief(ng, px, parts, mm, bool(named("normalmapTexture")))
     convert(ng, name + "_ng.dds", False)
     add = np.full((64, 64, 4), (255, 0, 0, 0), np.uint8)
     if named("aomapTexture"):
