@@ -132,7 +132,8 @@ namespace CharacterCreator
 		{
 			lock (s_pictures)
 			{
-				if (s_pictures.TryGetValue(file, out Picture p))
+				string key = alpha ? file + "|alpha" : file;
+				if (s_pictures.TryGetValue(key, out Picture p))
 					return p;
 				IMyImage image = MyImage.Load(file, oneChannel: false);
 				p = new Picture { Width = image.Size.X, Height = image.Size.Y };
@@ -150,7 +151,7 @@ namespace CharacterCreator
 				{
 					throw new InvalidDataException("can't read the picture " + file);
 				}
-				s_pictures.Add(file, p);
+				s_pictures.Add(key, p);
 				return p;
 			}
 		}

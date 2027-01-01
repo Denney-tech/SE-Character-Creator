@@ -84,9 +84,7 @@ namespace CharacterCreator
 				row.List = new StepList(new Vector2(corner.X + ListAt, y), new Vector2(ListWidth, 0.04f), openItems: 12);
 				for (int i = 0; i < row.Choices.Count; i++)
 					row.List.AddItem(i, row.Choices[i].Value, sort: false);
-				string now = m_outfit.Colour(m_piece.Id, zone.Id) ?? Made;
-				int at = row.Choices.FindIndex(c => c.Key == (Dye.Parse(now).HasValue ? Own : now));
-				row.List.SelectItemByKey(Math.Max(0, at), sendEvent: false);
+				Select(row);
 				row.List.ItemSelected += () => Pick(row);
 				row.Box = new ColourBox(new Vector2(corner.X + ListAt + ListWidth + 0.012f, y), new Vector2(0.03f, 0.03f));
 				Controls.Add(row.List);
@@ -176,6 +174,14 @@ namespace CharacterCreator
 			row.Numbers[2].Text = (int)Math.Round(100 * row.Sliders[2].Value) + "%";
 		}
 
+		/// <summary>Selects what is chosen for a zone in its list.</summary>
+		void Select(Row row)
+		{
+			row.Chosen = m_outfit.Colour(m_piece.Id, row.Zone.Id);
+			string now = row.Chosen ?? Made;
+			row.List.SelectItemByKey(Math.Max(0, row.Choices.FindIndex(c => c.Key == (Dye.Parse(now).HasValue ? Own : now))), sendEvent: false);
+		}
+
 		void Pick(Row row)
 		{
 			string choice = row.Choices[(int)row.List.GetSelectedKey()].Key;
@@ -213,7 +219,16 @@ namespace CharacterCreator
 			if (!m_changedAt.HasValue)
 				return;
 			m_changedAt = null;
+			foreach (Row row in m_rows)
+				row.Chosen = m_outfit.Colour(m_piece.Id, row.Zone.Id);
 			m_changed();
+			foreach (Row row in m_rows)
+			{
+				if (m_outfit.Colour(m_piece.Id, row.Zone.Id) == row.Chosen)
+					continue;
+				Select(row);        // it couldn't be saved, and was taken back
+				Show(row);
+			}
 		}
 
 		sealed class Row
@@ -224,6 +239,7 @@ namespace CharacterCreator
 			public List<KeyValuePair<string, string>> Choices;
 			public StepList List;
 			public ColourBox Box;
+			public string Chosen;       // in the outfit, when last looked at
 		}
 	}
 }
