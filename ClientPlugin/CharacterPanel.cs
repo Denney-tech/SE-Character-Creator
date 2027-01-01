@@ -21,13 +21,16 @@ namespace CharacterCreator
 	/// </summary>
 	public abstract class CharacterPanel : MyGuiScreenBase
 	{
-		const float Edge = 0.0415f;             // the game's own margin on that screen
+		const float Edge = 0.053f;              // where the lines on that screen end, from its side
 		const float Gap = 0.005f;
 
 		static readonly Action<MyGuiScreenLoadInventory> s_drawWorld =
 			AccessTools.MethodDelegate<Action<MyGuiScreenLoadInventory>>(AccessTools.Method(typeof(MyGuiScreenLoadInventory), "DrawScene"));
 		static readonly AccessTools.FieldRef<MyGuiScreenLoadInventory, MyEntityRemoteController> s_turner =
 			AccessTools.FieldRefAccess<MyGuiScreenLoadInventory, MyEntityRemoteController>("m_entityController");
+
+		/// <summary>How far the game draws a button's picture up and to the left of its middle: its textures leave room for a shadow.</summary>
+		static readonly Vector2 s_shadow = new Vector2(0.002f, 0.003f);
 
 		readonly MyGuiScreenLoadInventory m_below;
 
@@ -77,8 +80,17 @@ namespace CharacterCreator
 			Watch(!IsMouseOver() && m_lastHandlingControl == null);
 		}
 
+		/// <summary>A button whose picture is centred on that place.</summary>
 		internal static MyGuiControlButton Button(Vector2 at, string text, string tip, Action<MyGuiControlButton> click, MyGuiControlButtonStyleEnum style = MyGuiControlButtonStyleEnum.Default) =>
-			new MyGuiControlButton(at, style, toolTip: tip, text: new StringBuilder(text), onButtonClick: click);
+			new MyGuiControlButton(at + s_shadow, style, toolTip: tip, text: new StringBuilder(text), onButtonClick: click);
+
+		/// <summary>A button beside the list of presets or outfits.</summary>
+		internal static MyGuiControlButton ListButton(Vector2 at, string text, string tip, Action<MyGuiControlButton> click)
+		{
+			MyGuiControlButton button = Button(at, text, tip, click);
+			button.CustomStyle = TabStyle(new Vector2(0.125f, 0.038f));
+			return button;
+		}
 
 		/// <summary>The look of the game's own tabs, as wide as there is room for (its button styles have fixed sizes).</summary>
 		internal static MyGuiControlButton.StyleDefinition TabStyle(Vector2 size)
