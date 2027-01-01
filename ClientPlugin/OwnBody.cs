@@ -33,6 +33,7 @@ namespace CharacterCreator
 
 		static Dye.Colours s_colours;                   // the character's and its faction's
 		static int s_colouredAt;
+		static bool s_takesColours;                     // what was chosen to wear may follow them, even if it can't be put on
 
 		static Appearance s_appearance;                 // null: read the file again
 		static string s_previewKit;
@@ -217,7 +218,7 @@ namespace CharacterCreator
 			if (now.Equals(s_colours))
 				return;
 			s_colours = now;
-			if (s_wantedDress != null && s_wantedDress.Worn.Count > 0)
+			if (s_takesColours)
 				s_wanted = null;
 		}
 
@@ -240,6 +241,7 @@ namespace CharacterCreator
 			s_wantedValues = shaping ? s_preview : Appearance.Over(s_preset, s_appearance.Body(s_kit.Name));
 			Outfit outfit = shaping ? null : s_wantedIsPreview ? s_previewOutfit : s_appearance.Outfit(s_kit.Name);
 			s_wantedDress = Dress.For(s_kit, Bodies.ClothesFor(s_kit), outfit, s_colours);
+			s_takesColours = s_wantedDress.Worn.Count > 0;
 			try
 			{
 				s_wanted = Bodies.PathFor(s_kit, s_wantedValues, s_wantedDress);

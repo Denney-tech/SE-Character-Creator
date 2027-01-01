@@ -74,21 +74,24 @@ namespace CharacterCreator
 				plan.Add(new CharacterCreator.Paint.Texture
 				{
 					Materials = new[] { piece.Material },
-					Path = Path.Combine(folder, "Cloth_" + Kit.Hash(Version + "|" + Stamp(piece.Picture) + "|" + Stamp(piece.ZonePicture) + "|" + piece.Zones.Count + Describe(piece, dyes)) + ".dds"),
+					Path = Path.Combine(folder, "Cloth_" + Kit.Hash(Describe(piece, dyes)) + ".dds"),
 					Make = () => Make(piece, dyes),
 				});
 			}
 			return plan;
 		}
 
-		/// <summary>For the names of caches: which zones have which colour.</summary>
+		/// <summary>For the names of caches: all that a piece's painted colours are made from. Empty when none of its zones is dyed.</summary>
 		public static string Describe(Clothes.Piece piece, Dictionary<string, Paint> dyes)
 		{
-			var text = new StringBuilder();
+			if (dyes.Count == 0)
+				return string.Empty;
+			var text = new StringBuilder("|" + Version + "|" + Stamp(piece.Picture) + "|" + Stamp(piece.ZonePicture));
 			foreach (Clothes.Zone z in piece.Zones)
 			{
+				text.Append('|').Append(z.Id).Append('/').Append(z.At).Append('/').Append(z.Kind).Append('/').Append(z.Colour);
 				if (dyes.TryGetValue(z.Id, out Paint p))
-					text.Append('|').Append(z.Id).Append(z.At).Append(z.Kind).Append(z.Colour).Append('=').Append(p.Rgb.ToString("X6", CultureInfo.InvariantCulture)).Append(p.IsMetal ? "m" : string.Empty);
+					text.Append('=').Append(p.Rgb.ToString("X6", CultureInfo.InvariantCulture)).Append(p.IsMetal ? "m" : string.Empty);
 			}
 			return text.ToString();
 		}
