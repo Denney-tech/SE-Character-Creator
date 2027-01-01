@@ -109,7 +109,7 @@ def of(name, much):
         kinds = dict.fromkeys(much, kinds)
     parts = {}
     for zone, kind in kinds.items():
-        parts[kind] = np.maximum(parts.get(kind, 0), much[zone])
+        parts[kind] = parts.get(kind, 0) + much[zone]
     return parts
 
 
