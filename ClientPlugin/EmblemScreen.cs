@@ -65,12 +65,11 @@ namespace CharacterCreator
 				list.AddItem(0, "None", sort: false);
 				for (int s = 0; s < Emblem.Styles.Length; s++)
 					list.AddItem(s + 1, Emblem.Styles[s].Value, sort: false);
-				m_outfit.Emblems.TryGetValue(place, out string now);
-				list.SelectItemByKey(1 + Array.FindIndex(Emblem.Styles, s => s.Key == now), sendEvent: false);
 				list.ItemSelected += () => Pick(place, (int)list.GetSelectedKey());
 				Controls.Add(list);
 				m_lists.Add(list);
 			}
+			Show();
 			Controls.Add(CharacterPanel.Button(new Vector2(0, -corner.Y - 0.05f), "Done", null, b => CloseScreen()));
 			FocusedControl = m_lists[0];
 		}
@@ -86,6 +85,16 @@ namespace CharacterCreator
 			else
 				m_outfit.Emblems[place] = style;
 			m_changed();
+			Show();         // after it: what couldn't be saved is taken back
+		}
+
+		void Show()
+		{
+			for (int i = 0; i < m_lists.Count; i++)
+			{
+				m_outfit.Emblems.TryGetValue(Emblem.Places[i].Name, out string now);
+				m_lists[i].SelectItemByKey(1 + Array.FindIndex(Emblem.Styles, s => s.Key == now), sendEvent: false);
+			}
 		}
 	}
 }
