@@ -12,6 +12,8 @@ that companion mod isn't released yet.
 
 - A **Body** button on the Character screen in a world opens the creator, with pages for body, face, skin and hair, and an
   **Advanced** page with every finer control. Your character takes on each change when you let go of the slider.
+- Every slider can be dragged, stepped with the left and right keys, or set to a number you type (middle-click). Lists step
+  with the up and down keys, and colour sliders show the colour they make.
 - A woman and a man, each with sliders and body types of their own.
 - Eight styles of facial hair for him, from stubble to a long beard, in any colour and length.
 - Body types to start from, and presets of your own that keep everything.

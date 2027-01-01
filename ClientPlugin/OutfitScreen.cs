@@ -45,7 +45,7 @@ namespace CharacterCreator
 
 			const float presetRow = 0.1f;
 			Controls.Add(new MyGuiControlLabel(new Vector2(Left, presetRow), text: "Outfit"));
-			m_picker = new MyGuiControlCombobox(new Vector2(Left + 0.09f, presetRow), new Vector2(0.2f, 0.04f), originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+			m_picker = new StepList(new Vector2(Left + 0.09f, presetRow), new Vector2(0.2f, 0.04f)) { Pause = OutfitRows.Pause };
 			m_picker.ItemSelected += OnPicked;
 			Controls.Add(m_picker);
 			Controls.Add(Button(new Vector2(0.415f, presetRow), "Save as...", "Keep what is on now as an outfit of your own", OnSaveAs, MyGuiControlButtonStyleEnum.Small));
@@ -56,7 +56,7 @@ namespace CharacterCreator
 			m_rows.AddTo(Controls, new Vector2(Left, 0.15f), size.X - (2 * Left));
 			FillPicker();
 
-			Controls.Add(new MyGuiControlLabel(new Vector2(Left, size.Y - 0.1f), text: "Beside this window, drag to turn and use the wheel to zoom. Other players see this character as it came.", textScale: 0.6f));
+			Controls.Add(new MyGuiControlLabel(new Vector2(Left, size.Y - 0.1f), text: "Up and down keys step through a list. Beside this window, drag to turn and use the wheel to zoom. Other players see this character as it came.", textScale: 0.6f));
 			float y = size.Y - 0.055f;
 			Controls.Add(Button(new Vector2(0.13f, y), "OK", "Keep this outfit", OnOk));
 			Controls.Add(Button(new Vector2(size.X / 2, y), "Take all off", null, b => Wear(new Outfit())));

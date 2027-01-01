@@ -185,6 +185,21 @@ namespace CharacterCreator
 			return new[] { (african * scale) + rest, (asian * scale) + rest, (caucasian * scale) + rest };
 		}
 
+		/// <summary>The colour a colour slider stands for, with the others of its kind as they are; null: it is no colour slider.</summary>
+		public static float[] ColourOf(Look look, IDictionary<string, float> values, string control)
+		{
+			if (control == "brow-shade")
+				return BrowColour(look, values);
+			if (control == "beard-shade")
+				return HairColour(look, values, look.Value("beard-shade", values));
+			int dash = control.LastIndexOf('-');
+			if (dash < 0 || !(control.EndsWith("-hue", StringComparison.Ordinal) || control.EndsWith("-saturation", StringComparison.Ordinal) || control.EndsWith("-brightness", StringComparison.Ordinal)))
+				return null;
+			string kind = control.Substring(0, dash);
+			Rgb(look.Value(kind + "-hue", values), look.Value(kind + "-saturation", values), look.Value(kind + "-brightness", values), out float r, out float g, out float b);
+			return new[] { r, g, b };
+		}
+
 		static float[] HairColour(Look look, IDictionary<string, float> values, float shade)
 		{
 			Rgb(look.Value("hair-hue", values), look.Value("hair-saturation", values), look.Value("hair-brightness", values), out float r, out float g, out float b);

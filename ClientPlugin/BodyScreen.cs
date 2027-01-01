@@ -54,11 +54,14 @@ namespace CharacterCreator
 		readonly List<SliderNames.Entry> m_entries;
 		readonly Dictionary<string, float> m_values = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
 		readonly Dictionary<string, MyGuiControlSlider> m_sliders = new Dictionary<string, MyGuiControlSlider>(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, ColourBox> m_colours = new Dictionary<string, ColourBox>(StringComparer.OrdinalIgnoreCase);
 		readonly List<Choice> m_choices = new List<Choice>();
 
 		string m_page = SliderNames.Body;
 		string m_area = SliderNames.Face;       // what the Advanced page shows
 		Heritage m_heritage;                    // null: the kit has none, no limits
+		Dictionary<string, float> m_before;     // the values before an ethnicity was picked ...
+		Dictionary<string, float> m_given;      // ... and what it made of them
 		MyGuiControlCombobox m_presetPicker;
 		MyGuiControlButton m_deleteButton;
 		Choice m_selected;
@@ -94,8 +97,10 @@ namespace CharacterCreator
 
 		public override void RecreateControls(bool constructor)
 		{
+			string focused = FocusedControl is StepList ? FocusedControl.Name : null;
 			base.RecreateControls(constructor);
 			m_sliders.Clear();
+			m_colours.Clear();
 			Vector2 size = Size.Value;
 			Controls.Add(new MyGuiControlLabel(new Vector2(size.X / 2, 0.035f), text: "Body", font: "ScreenCaption", originAlign: MyGuiDrawAlignEnum.HORISONTAL_CENTER_AND_VERTICAL_CENTER));
 
@@ -116,7 +121,7 @@ namespace CharacterCreator
 
 			const float presetRow = 0.132f;
 			Controls.Add(new MyGuiControlLabel(new Vector2(Left, presetRow), text: "Preset"));
-			m_presetPicker = new MyGuiControlCombobox(new Vector2(Left + 0.09f, presetRow), new Vector2(0.2f, 0.04f), originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+			m_presetPicker = new StepList(new Vector2(Left + 0.09f, presetRow), new Vector2(0.2f, 0.04f)) { Name = "PresetList" };
 			m_presetPicker.ItemSelected += OnPresetPicked;
 			Controls.Add(m_presetPicker);
 			Controls.Add(Button(new Vector2(0.415f, presetRow), "Save as...", "Keep everything as it is now as a preset of your own", OnSaveAs, MyGuiControlButtonStyleEnum.Small));
@@ -140,14 +145,15 @@ namespace CharacterCreator
 			float top = 0.172f + (row * RowOfLists);
 			AddSliders(new Vector2(Left, top), new Vector2(size.X - (2 * Left), size.Y - top - 0.125f));
 
-			Controls.Add(new MyGuiControlLabel(new Vector2(Left, size.Y - 0.1f), text: "Right-click a slider to reset it. Beside this window, drag to turn and use the wheel to zoom. Other players see this character as it came.", textScale: 0.6f));
+			Controls.Add(new MyGuiControlLabel(new Vector2(Left, size.Y - 0.1f), text: "Sliders: left and right keys to step, middle-click to type a number, right-click to reset. Lists: up and down keys.\nBeside this window, drag to turn and use the wheel to zoom. Other players see this character as it came.", textScale: 0.6f));
 			float y = size.Y - 0.055f;
 			Controls.Add(Button(new Vector2(0.13f, y), "OK", "Keep this body", OnOk));
 			Controls.Add(Button(new Vector2(size.X / 2, y), "Reset all", "Back to how this character came, on every page", b => ResetAll()));
 			Controls.Add(Button(new Vector2(size.X - 0.13f, y), "Cancel", "Leave without saving", b => CloseScreen()));
 
-			// Without a focus the game gives it to the first button, which then looks like the open page.
-			FocusedControl = open;
+			// A list stepped through with the keys goes on. Without a focus the game gives it to the first button, which then
+			// looks like the open page.
+			FocusedControl = (focused == null ? null : Controls.GetControlByName(focused)) ?? open;
 		}
 
 		static Quick HairColour(string name, float hue, float saturation, float brightness) =>
@@ -197,12 +203,17 @@ namespace CharacterCreator
 		/// <summary>
 		/// Moves to another ethnicity: whatever any of them sets starts where this one has it, and the rest comes within its
 		/// limits. Colours of hair and eyes stay when they are common there too. Any changes nothing and only lifts the limits.
+		/// Until something else changes, the next one starts from the same values: those stepped past on the way leave no trace.
 		/// </summary>
 		void PickHeritage(Heritage heritage)
 		{
 			m_heritage = heritage;
+			if (m_given == null || m_given.Count != m_values.Count || !m_given.All(v => m_values.TryGetValue(v.Key, out float now) && now == v.Value))
+				m_before = new Dictionary<string, float>(m_values, StringComparer.OrdinalIgnoreCase);
 			if (heritage.Id != 0)
 			{
+				foreach (KeyValuePair<string, float> v in m_before)
+					m_values[v.Key] = v.Value;
 				foreach (Heritage g in m_kitPresets.Heritages(m_kit.Name))
 				{
 					foreach (KeyValuePair<string, Heritage.Range> set in g.Ranges)
@@ -222,6 +233,7 @@ namespace CharacterCreator
 					m_values[Look.Eyes] = heritage.EyeColours[0];
 			}
 			Pick(new Dictionary<string, float>(m_values, StringComparer.OrdinalIgnoreCase), all: false);
+			m_given = new Dictionary<string, float>(m_values, StringComparer.OrdinalIgnoreCase);
 		}
 
 		void ResetAll()
@@ -247,7 +259,7 @@ namespace CharacterCreator
 		{
 			float y = 0.18f + (row * RowOfLists);
 			Controls.Add(new MyGuiControlLabel(new Vector2(Left, y), text: label));
-			var picker = new MyGuiControlCombobox(new Vector2(Left + 0.09f, y), new Vector2(0.27f, 0.04f), openAreaItemsCount: 12, originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+			var picker = new StepList(new Vector2(Left + 0.09f, y), new Vector2(0.27f, 0.04f), openItems: 12) { Name = label + "List" };
 			if (tip != null)
 				picker.SetToolTip(tip);
 			for (int i = 0; i < names.Count; i++)
@@ -322,14 +334,16 @@ namespace CharacterCreator
 					high = Math.Min(high, range.High);
 				}
 				start = Allowed(e, start);
-				var slider = new MyGuiControlSlider(
+				var slider = new NumberSlider(
 					corner + new Vector2(0.18f, middle),
 					choice ? least : low,
 					choice ? offered.Count : high,
 					width: 0.24f,
-					defaultValue: choice ? Math.Max(least, Place(offered, start)) : start,
-					originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER,
-					intValue: choice)
+					start: choice ? Math.Max(least, Place(offered, start)) : start,
+					whole: choice,
+					label: e.Group + ": " + e.Label,
+					shown: v => choice ? v : e.Number(v),
+					value: n => choice ? n : e.Value(n))
 				{
 					Value = choice ? Math.Max(least, Place(offered, m_values[name])) : m_values[name],
 				};
@@ -342,14 +356,22 @@ namespace CharacterCreator
 					m_values[name] = value;
 					m_changedAt = Environment.TickCount;
 					number.Text = e.Show(value);
+					ShowColours();
 					if (!m_filling && m_selected != null)
 						FillPresets(null);
 				};
 				m_sliders[name] = slider;
 				parent.Controls.Add(slider);
 				parent.Controls.Add(number);
+				if (Paint.ColourOf(m_kit.Look, m_values, name) != null)
+				{
+					var box = new ColourBox(corner + new Vector2(0.426f, middle), new Vector2(0.03f, 0.022f));
+					m_colours[name] = box;
+					parent.Controls.Add(box);
+				}
 				y += RowHeight;
 			}
+			ShowColours();
 			Controls.Add(new MyGuiControlScrollablePanel(parent)
 			{
 				OriginAlign = MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_TOP,
@@ -359,6 +381,13 @@ namespace CharacterCreator
 				CompleteScissor = true,
 				BackgroundTexture = MyGuiConstants.TEXTURE_SCROLLABLE_LIST,
 			});
+		}
+
+		/// <summary>The colour each of the page's colour sliders makes together with the others of its kind.</summary>
+		void ShowColours()
+		{
+			foreach (KeyValuePair<string, ColourBox> c in m_colours)
+				c.Value.Colour = Paint.ColourOf(m_kit.Look, m_values, c.Key);
 		}
 
 		/// <summary>

@@ -13,6 +13,7 @@ namespace CharacterCreator
 	public sealed class OutfitRows
 	{
 		public const float RowHeight = 0.05f;
+		public const int Pause = 250;           // each outfit is a new model, so one per pause of the keys, not one per step
 		const float ListAt = 0.13f;
 
 		/// <summary>In this order, and by these names; a mod's own slots follow by theirs.</summary>
@@ -104,7 +105,7 @@ namespace CharacterCreator
 			{
 				float y = corner.Y + (at * RowHeight) + (RowHeight / 2);
 				controls.Add(new MyGuiControlLabel(new Vector2(corner.X, y), text: label));
-				var list = new MyGuiControlCombobox(new Vector2(corner.X + ListAt, y), new Vector2(width - ListAt, 0.04f), openAreaItemsCount: 12, originAlign: MyGuiDrawAlignEnum.HORISONTAL_LEFT_AND_VERTICAL_CENTER);
+				var list = new StepList(new Vector2(corner.X + ListAt, y), new Vector2(width - ListAt, 0.04f), openItems: 12) { Pause = Pause };
 				if (tip != null)
 					list.SetToolTip(tip);
 				for (int i = 0; i < names.Count; i++)
