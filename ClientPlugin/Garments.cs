@@ -20,6 +20,7 @@ namespace CharacterCreator
 		const float FaceGap = 0.0005f;      // m: how far a face is lifted off a skin vertex
 		const float Touching = 0.004f;      // m: skin that comes through a piece by no more than this is still beneath it
 		const float Least = 1e-5f;          // m: smaller pushes don't count
+		const float Slant = 0.7f;           // a hard thing is lifted clear of cloth that faces its way by this much (cosine), about 45 degrees
 		const int Rounds = 4;
 		const int Spread = 6;
 
@@ -75,7 +76,10 @@ namespace CharacterCreator
 			return lack;
 		}
 
-		/// <summary>The one move that lifts a hard thing out of the cloth, most at most. None when it goes round something, and sank in on both sides.</summary>
+		/// <summary>
+		/// The one move that lifts a hard thing out of the cloth, most at most. None when it goes round something, and sank in on both sides;
+		/// with a little on the other side it isn't lifted clear, as it would sink in deeper there.
+		/// </summary>
 		public static Vector3 Lift(int[] points, Dictionary<int, Vector3> lack, float most)
 		{
 			Vector3 way = Vector3.Zero;
@@ -90,13 +94,19 @@ namespace CharacterCreator
 			if (all <= 0 || way.Length() < 0.5f * all)
 				return Vector3.Zero;
 			way.Normalize();
-			float by = 0;
+			float by = 0;       // as far as each lacks the way it goes ...
+			float clear = 0;    // ... and as far as it takes to get out of cloth that slants to that way
+			bool between = false;
 			foreach (int p in points)
 			{
-				if (lack.TryGetValue(p, out Vector3 l))
-					by = Math.Max(by, Vector3.Dot(l, way));
+				if (!lack.TryGetValue(p, out Vector3 l) || l == Vector3.Zero)
+					continue;
+				float along = Vector3.Dot(l, way);
+				between |= along < 0;
+				by = Math.Max(by, along);
+				clear = Math.Max(clear, along / Math.Max(along * along / l.LengthSquared(), Slant * Slant));
 			}
-			return Math.Min(by, most) * way;
+			return Math.Min(between ? by : clear, most) * way;
 		}
 
 		/// <summary>The faces with a corner within reach of a surface.</summary>
