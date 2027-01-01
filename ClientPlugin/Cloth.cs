@@ -445,7 +445,7 @@ namespace CharacterCreator
 		}
 
 		/// <summary>Gives the larger hard parts, which were moved as if they bent, their shape back: that of from. Then they are lifted off
-		/// what they sank into: own is how far off it each point was on the base body, and is filled in when it is empty and at holds that.</summary>
+		/// what they sank into: own is how far off it each point of the piece was on the base body, and is filled in when it is empty and at holds that.</summary>
 		void Stiffen(Vector3[] from, Vector3[] at, int first, List<int> skin, Dictionary<int, float> own)
 		{
 			if (m_things.Count == 0)
@@ -472,9 +472,9 @@ namespace CharacterCreator
 			{
 				var was = (Vector3[])at.Clone();
 				from.CopyTo(was, first);
-				Garments.Heights(faces, under, was, LiftReach, (int p, float height) => own[p] = height);
+				Garments.Heights(faces, under, was, LiftReach, (int p, float height) => own[p - first] = height);
 			}
-			Dictionary<int, Vector3> lack = Garments.Lacks(faces, under, at, LiftReach, own, m_isSized ? PlateRoom : 0);
+			Dictionary<int, Vector3> lack = Garments.Lacks(faces, under, at, LiftReach, own, m_isSized ? PlateRoom : 0, first);
 			foreach (int[] part in points)
 			{
 				int[] placed = Array.ConvertAll(part, p => first + p);
