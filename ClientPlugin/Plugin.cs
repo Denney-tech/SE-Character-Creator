@@ -35,7 +35,7 @@ namespace CharacterCreator
 			Patch("poses", Patches.ApplyPose);
 			Patch("model swap", Bodies.Apply);
 			Patch("Character screen", CharacterPanel.Apply);
-			Patch("Character tab", CharacterTab.Apply);
+			ClothesPage.Add();
 			Patch("world unloading", h => MySession.OnUnloaded += Forget);
 			MyLog.Default.WriteLine("CharacterCreator: loaded, " + Patches.Settings);
 		}
