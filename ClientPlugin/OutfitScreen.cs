@@ -48,15 +48,15 @@ namespace CharacterCreator
 			m_picker = new StepList(new Vector2(Left + 0.09f, presetRow), new Vector2(0.2f, 0.04f)) { Pause = OutfitRows.Pause };
 			m_picker.ItemSelected += OnPicked;
 			Controls.Add(m_picker);
-			Controls.Add(Button(new Vector2(0.415f, presetRow), "Save as...", "Keep what is on now as an outfit of your own", OnSaveAs, MyGuiControlButtonStyleEnum.Small));
-			m_deleteButton = Button(new Vector2(0.54f, presetRow), "Delete", "Delete this outfit", OnDelete, MyGuiControlButtonStyleEnum.Small);
+			Controls.Add(ListButton(new Vector2(0.4075f, presetRow), "Save as...", "Keep what is on now as an outfit of your own", OnSaveAs));
+			m_deleteButton = ListButton(new Vector2(0.5375f, presetRow), "Delete", "Delete this outfit", OnDelete);
 			Controls.Add(m_deleteButton);
 
 			m_rows = new OutfitRows(m_kit, m_outfit, suitAllowed: true, changed: OnChanged, middle: m_position + (size / 2), view: this);
 			m_rows.AddTo(Controls, new Vector2(Left, 0.15f), size.X - (2 * Left));
 			FillPicker();
 
-			Controls.Add(new MyGuiControlLabel(new Vector2(Left, size.Y - 0.1f), text: "Up and down keys step through a list. Beside this window, drag to turn and use the wheel to zoom. Other players see this character as it came.", textScale: 0.6f));
+			Controls.Add(new MyGuiControlLabel(new Vector2(Left, size.Y - 0.103f), text: "Up and down keys step through a list. Beside this window, drag to turn and use the wheel to zoom.\nOther players see this character as it came.", textScale: 0.6f));
 			float y = size.Y - 0.055f;
 			Controls.Add(Button(new Vector2(0.13f, y), "OK", "Keep this outfit", OnOk));
 			Controls.Add(Button(new Vector2(size.X / 2, y), "Take all off", null, b => Wear(new Outfit())));
