@@ -61,15 +61,15 @@ namespace CharacterCreator
 
 		/// <summary>
 		/// How far, and which way, each point of hard things must go to be as far out of the cloth under them as it was made: own is
-		/// how far off it that was. What was made to lie in the cloth may,
+		/// how far off it that was, for the points from first on. What was made to lie in the cloth may,
 		/// and none needs more than most.
 		/// </summary>
-		public static Dictionary<int, Vector3> Lacks(List<int> things, IList<int> cloth, Vector3[] pos, float reach, IDictionary<int, float> own, float most = 0)
+		public static Dictionary<int, Vector3> Lacks(List<int> things, IList<int> cloth, Vector3[] pos, float reach, IDictionary<int, float> own, float most = 0, int first = 0)
 		{
 			var lack = new Dictionary<int, Vector3>();
 			Heights(things, cloth, pos, reach, (p, height, up) =>
 			{
-				float least = own.TryGetValue(p, out float was) ? Math.Min(was, most) : float.MinValue;
+				float least = own.TryGetValue(p - first, out float was) ? Math.Min(was, most) : float.MinValue;
 				lack[p] = height < least ? (least - height) * up : Vector3.Zero;
 			});
 			return lack;
