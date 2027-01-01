@@ -91,7 +91,7 @@ namespace CharacterCreator
 		{
 			Clothes clothes = Bodies.ClothesFor(m_kit);
 			SortedDictionary<string, Outfit> outfits = m_appearance.OutfitsOf(m_kit.Name);
-			List<string> alike = outfits.Keys.Where(name => outfits[name].Same(clothes, m_outfit)).ToList();
+			List<string> alike = outfits.Keys.Where(name => outfits[name].Same(clothes, m_kit, m_outfit)).ToList();
 			if (m_selected == null || !alike.Contains(m_selected))
 				m_selected = alike.FirstOrDefault();
 			m_picker.SelectItemByKey(m_selected == null ? 0 : 1 + outfits.Keys.ToList().IndexOf(m_selected), sendEvent: false);
