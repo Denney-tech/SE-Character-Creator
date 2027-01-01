@@ -53,7 +53,7 @@ namespace CharacterCreator
 			saved.AddItem(0, "(saved outfits)", sort: false);
 			for (int i = 0; i < names.Count; i++)
 				saved.AddItem(i + 1, names[i], sort: false);
-			saved.SelectItemByKey(1 + names.FindIndex(n => outfits[n].Same(Bodies.ClothesFor(kit), outfit)), sendEvent: false);
+			saved.SelectItemByKey(1 + names.FindIndex(n => outfits[n].Same(Bodies.ClothesFor(kit), kit, outfit)), sendEvent: false);
 			saved.ItemSelected += () =>
 			{
 				int picked = (int)saved.GetSelectedKey();

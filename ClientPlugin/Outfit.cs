@@ -77,16 +77,16 @@ namespace CharacterCreator
 		/// <summary>Takes off what is in a slot. Pieces of a mod that isn't loaded stay: they come back with it.</summary>
 		public void TakeOff(Clothes clothes, string slot) => Pieces.RemoveAll(id => clothes.Find(id)?.Takes(slot) == true);
 
-		/// <summary>Whether both look the same: the order counts only between pieces that share a slot, where the first is worn, and
+		/// <summary>Whether both look the same on a kit's body: the order counts only between pieces that share a slot, where the first is worn, and
 		/// the colours of what isn't worn don't count.</summary>
-		public bool Same(Clothes clothes, Outfit other)
+		public bool Same(Clothes clothes, Kit kit, Outfit other)
 		{
 			if (other == null || Suit != other.Suit || Pieces.Count != other.Pieces.Count || !Emblems.SequenceEqual(other.Emblems))
 				return false;
 			List<int> there = Pieces.ConvertAll(id => other.Pieces.FindIndex(o => string.Equals(o, id, StringComparison.OrdinalIgnoreCase)));
 			if (there.Contains(-1) || !Pieces.TrueForAll(p => SameColours(p, other)))
 				return false;
-			if (!clothes.Pieces.Where(p => p.IsDefault).All(p => SameColours(p.Id, other)))
+			if (!clothes.On(kit, Pieces, all: true).Where(w => w.Piece.IsDefault).All(w => SameColours(w.Piece.Id, other)))
 				return false;
 			for (int i = 0; i < Pieces.Count; i++)
 			{
