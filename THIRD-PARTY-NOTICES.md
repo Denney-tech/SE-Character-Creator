@@ -54,7 +54,8 @@ files. The plugin uses the assemblies of the player's own installed copy, and it
 These MakeHuman community items are shared under Creative Commons Attribution, not under this project's licence. They were
 changed: fitted to our characters, some thinned or with clips and ornaments left out. The hair's pictures were turned into grey
 maps that take the chosen hair colour, the clothes' were made smaller and cut to what shows, the coveralls' replaced by a plain
-colour, the curved seams on the jeans' back pockets taken out; low crotches were raised and shoes' soles made level. The authors don't endorse this project. "CC BY" without a version
+colour, the curved seams on the jeans' back pockets and makers' names on labels, buttons and shoes taken out; low crotches were raised
+and shoes' soles made level. Players can change the clothes' colours. The authors don't endorse this project. "CC BY" without a version
 is how the author states it; the current licence text is at <https://creativecommons.org/licenses/by/4.0/>.
 
 | In the mod | Title | Author | Licence | Pack |

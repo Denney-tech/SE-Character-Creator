@@ -4,7 +4,8 @@
 #       [-Character NAME] [-Preset NAME] [-Values "weight=0.6,muscle=0.4"] [-Sole HEEL/BALL] [-Suit] [-Wear ID,ID] [-Portable] [-Extras MOD] [-Bin64 DIR] [-Plugin DLL]
 # Values add up: -Character takes a character's from MOD\CharacterCreator\Presets.xml, -Preset a preset's (in place of the character's), -Values
 # gives them directly (others stay at base). -Sole stands the body on a shoe's sole, its height in cm under the heel and the ball (9/2). -Suit
-# puts the installed game's space suit on it, -Wear clothes of the mod and the add-on. -Extras is an add-on mod whose styles join the kit's. -Portable is for a model that ships in the mod: its painted textures go in
+# puts the installed game's space suit on it, -Wear clothes of the mod and the add-on, with
+# colours for their zones or not: "cc.tee[main=#A02020],cc.gloves[main=tan]". -Extras is an add-on mod whose styles join the kit's. -Portable is for a model that ships in the mod: its painted textures go in
 # MOD\Textures\CharacterCreator\Painted and are named relative to the mod; else they go in a folder beside OUT.
 param(
     [Parameter(Mandatory = $true)][string]$ModRoot,
@@ -88,13 +89,20 @@ public static class CcResolver
     }
     $worn = $null
     if ($Wear) {
-        $ids = [string[]]($Wear.Split(",") | ForEach-Object { $_.Trim() })
-        $worn = [CharacterCreator.Clothes]::Load([string[]](@($root) + $addOns)).On($k, $ids)
+        $outfit = New-Object CharacterCreator.Outfit
+        $ids = [string[]]($Wear.Split(",") | ForEach-Object {
+            $id, $colours = $_.Trim().TrimEnd("]").Split("[")
+            if ($colours) { foreach ($c in $colours.Split(";")) { $zone, $is = $c.Split("="); $outfit.SetColour($id, $zone.Trim(), $is.Trim()) } }
+            $id
+        })
+        $own = New-Object CharacterCreator.Dye+Colours
+        $worn = [CharacterCreator.Clothes]::Load([string[]](@($root) + $addOns)).On($k, $ids, $outfit, $own)
         if ($worn.Count -ne $ids.Count) { throw "of $Wear only $(($worn | ForEach-Object { $_.Piece.Id }) -join ', ') can be worn together on this body" }
     }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $painted = if ($Portable) { Join-Path $root "Textures\CharacterCreator\Painted" } else { Join-Path (Split-Path -Parent $Out) "painted" }
     $textures = [CharacterCreator.Paint]::Plan($k, $v, $painted)
+    if ($worn) { $textures.AddRange([CharacterCreator.Dye]::Plan($worn, $painted)) }
     foreach ($t in $textures) { [CharacterCreator.Paint]::Make($t) }
     $paint = $watch.ElapsedMilliseconds
     [CharacterCreator.Baker]::Bake($k, $v, $Out, $textures, [bool]$Portable, $footing, $suitModel, $worn)

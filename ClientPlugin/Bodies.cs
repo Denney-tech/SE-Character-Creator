@@ -123,6 +123,7 @@ namespace CharacterCreator
 			lock (s_bakeLock)
 			{
 				List<Paint.Texture> textures = Paint.Plan(kit, values, TextureFolder);
+				textures.AddRange(Dye.Plan(dress.Worn, TextureFolder));
 				lock (s_textures)
 					s_textures[path] = textures.ConvertAll(t => t.Path).ToArray();
 				var watch = Stopwatch.StartNew();

@@ -8,6 +8,10 @@ Textures\CharacterCreator\Clothes. The items are those of tools/clothes_items.py
 or say nothing there and have its page named in the list (page). With --extras they are the CC BY ones of tools/extras_clothes.py, for
 the Extras mod (built first by tools/extras.py), whose CREDITS.txt gets a line for each.
 
+The plugin colours pieces from what is in CharacterCreator\Clothes\Colours: a picture of each texture (NAME.jpg) and of its zones (NAME.png, a zone a
+channel: how much of each place takes that zone's colour; see tools/clothes_zones.py). Clothes.xml names the zones each piece shows, with their
+channel and their colour in the picture.
+
 An item's own ties (.mhclo) say which points of the body, or of the cage round it, each of its points follows, so it goes along with every
 slider; its bone weights come from the skin nearest to it. ClientPlugin/Cloth.cs reads a piece:
   "CCWR", int32 version, int32 points, ties, corners, indices, bones; bones x string; per point: 3 float32 place on the base body, ties x uint16
@@ -41,6 +45,7 @@ import kit  # noqa: E402
 import look  # noqa: E402
 import textures  # noqa: E402
 from clothes_items import CLOTHES  # noqa: E402
+from clothes_zones import ALL, MARKS, METAL, ZONES  # noqa: E402
 
 VERSION = 1
 MAX_FACES = 14000          # triangles; a heavier piece is thinned to this
@@ -55,6 +60,8 @@ HANGS = 0.35               # m: ... and down the legs
 UPPER = 0.04               # m over the ground: how far up a shoe its sole's levelling reaches
 CAP = 0.008                # m between the toes and the tip of a shoe
 THIN = 0.006               # m: the least sole
+SHINY = 0.6                # how smooth metal parts are
+LEAST = 0.002              # of what a piece shows: a zone smaller than this isn't offered for it
 SOCK = 0.012               # m under a shoe's opening that its sock ends
 LARGEST = 1024             # px; see tools/textures.py
 FIELDS = {"normal": "normalmapTexture", "ao": "aomapTexture"}
@@ -472,14 +479,73 @@ def shown(faces, uvs, size):
     return np.asarray(im) > 0
 
 
+def region(box, size):
+    """How much of each pixel is in a region of tools/clothes_zones.py."""
+    if box == ALL:
+        return np.ones((size, size), np.float32)
+    points = box if isinstance(box[0], tuple) else ((box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3]))
+    im = Image.new("L", (size, size))
+    ImageDraw.Draw(im).polygon([(x * size, y * size) for x, y in points], fill=255)
+    return np.asarray(im, np.float32) / 255
+
+
+def zones_of(name, px):
+    """How much of each pixel belongs to each of a picture's zones, in the order of the table."""
+    names, rules = ZONES[name]
+    much = {z: np.zeros(px.shape[:2], np.float32) for z in names}
+    for box, what in rules:
+        inside = region(box, len(px))
+        if not isinstance(what, list):
+            what = [(what, (0, 0, 0))]
+        near = np.stack([1 / (((px[..., :3].astype(np.float32) - c) ** 2).sum(-1) + 4) ** 2 for _, c in what])
+        near /= near.sum(0)
+        for z, m in much.items():
+            m *= 1 - inside
+            for k, (own, _) in enumerate(what):
+                if own == z:
+                    m += inside * near[k]
+    return much
+
+
+def unmarked(px, name):
+    """Covers the marks tools/clothes_zones.py names with what is round them."""
+    size = len(px)
+    for (x0, y0, x1, y1), colour in MARKS.get(name, ()):
+        box = region((x0, y0, x1, y1), size) > 0
+        if colour:
+            seen = px[..., :3].astype(np.float32)
+            others = np.median(seen[box], axis=0)           # nearer the mark's colour than most of the box is
+            box &= ((seen - colour) ** 2).sum(-1) < ((seen - others) ** 2).sum(-1)
+            box = binary_dilation(box, iterations=max(2, size // 256))
+        keep = gaussian_filter((~box).astype(np.float32), size / 100)[..., None]
+        px[box] = np.clip(np.stack([gaussian_filter(px[..., k] * (~box).astype(np.float32), size / 100) for k in range(4)], -1) / np.maximum(keep, 1e-4), 0, 255).astype(np.uint8)[box] \
+            if colour else np.median(px[box], axis=0)
+    return px
+
+
+def coloured(name, px, much, seen, folder):
+    """Writes what the plugin paints a piece's colours from; returns each zone's colour in the picture."""
+    os.makedirs(folder, exist_ok=True)
+    Image.fromarray(px[..., :3]).save(os.path.join(folder, name + ".jpg"), quality=93, subsampling=0)
+    channels = np.zeros((*seen.shape, 4), np.uint8)
+    base = {}
+    for k, (z, m) in enumerate(much.items()):
+        m = np.round(m * 15) / 15
+        channels[..., k] = np.round(m * 255)
+        w = (m * seen)[..., None]
+        base[z] = (px[..., :3] * w).sum((0, 1)) / w.sum() if w.sum() > 0 else np.zeros(3)
+    Image.fromarray(channels, "RGBA").save(os.path.join(folder, name + ".png"), optimize=True)
+    return base
+
+
 def painted_as(item):
     """The name of the piece's textures: those cut from one outfit, with the same finish, share them."""
     name = re.sub(r"[^a-z0-9]+", "_", item["item"].lower())
     return name + "".join("_%s%g" % (k, item[k]) for k in ("gloss", "metal") if k in item) + ("_plain" if "colour" in item else "") + ("_" + item["picture"][0] if "picture" in item else "")
 
 
-def paint(item, clothes, out, faces, uvs):
-    """The piece's textures; returns whether parts of it are see-through."""
+def paint(item, clothes, out, faces, uvs, colours):
+    """The piece's textures; returns whether parts of it are see-through, how much of each pixel is of which zone, and the zones' colours."""
     folder = folder_of(clothes, item["item"])
     d, mat = os.path.join(folder, item["item"]), material(folder, item["item"])
 
@@ -503,23 +569,31 @@ def paint(item, clothes, out, faces, uvs):
     seen = shown(faces, uvs, size)
     clear = bool((px[..., 3][seen] < 100).mean() > 0.002)
     px[~binary_dilation(seen, iterations=max(2, size // 64)), :3] = np.median(px[seen][:, :3], axis=0)      # other pieces' parts, logos among them
-    name = os.path.join(out, painted_as(item))
+    known = painted_as(item)
+    if known not in ZONES:
+        raise SystemExit("error: tools/clothes_zones.py says nothing of %s" % known)
+    px = unmarked(px, known)
+    much = zones_of(known, px)
+    base = coloured(known, px, much, seen, colours)
+    metal = sum((much[z] for z, (_, kind) in ZONES[known][0].items() if kind == METAL), np.zeros(seen.shape, np.float32))
+    name = os.path.join(out, known)
     if clear:
         mask = np.repeat(px[..., 3:], 4, 2)
         mask[..., 3] = 255
         convert(mask, name + "_alphamask.dds", False)
     elif os.path.exists(name + "_alphamask.dds"):           # from when it was
         os.remove(name + "_alphamask.dds")
-    px[..., 3] = round(255 * item.get("metal", 0))
+    px[..., 3] = np.round(255 * np.maximum(item.get("metal", 0), metal))
     convert(px, name + "_cm.dds", True)
-    side = 64
+    side = size if metal.any() else 64
     ng = np.full((side, side, 4), (128, 128, 255, 0), np.uint8)
     if named("normalmapTexture"):
         side = size
         ng = mended(picture(named("normalmapTexture"), size), item.get("mend", ()))
         if upside_down(ng):
             ng[..., 1] = 255 - ng[..., 1]
-    ng[..., 3] = round(255 * item.get("gloss", 0.25))
+    gloss = item.get("gloss", 0.25)
+    ng[..., 3] = np.round(255 * (gloss + (max(gloss, SHINY) - gloss) * metal)) if metal.any() else round(255 * gloss)
     convert(ng, name + "_ng.dds", False)
     add = np.full((64, 64, 4), (255, 0, 0, 0), np.uint8)
     if named("aomapTexture"):
@@ -527,7 +601,7 @@ def paint(item, clothes, out, faces, uvs):
         add = np.zeros((size, size, 4), np.uint8)
         add[..., 0] = ao[..., 0]
     convert(add, name + "_add.dds", True)
-    return clear
+    return clear, much, base
 
 
 def credit(path, items, credits):
@@ -535,7 +609,7 @@ def credit(path, items, credits):
     head = "Clothes"
     with open(path, encoding="utf-8") as fh:
         text = fh.read().split("\n" + head + "\n")[0].rstrip("\n")
-    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, low crotches raised and soles made level, their pictures made smaller and cut to what shows; the coveralls are in a plain colour, and the curved seams on the jeans' back pockets are taken out.", ""]
+    lines = ["", "", head, "", "Fitted to this mod's characters, some thinned, with finer or fewer triangles, low crotches raised and soles made level, their pictures made smaller and cut to what shows; the coveralls are in a plain colour, and the curved seams on the jeans' back pockets and makers' names are taken out.", ""]
     for i in items:
         title, author, page, licence, pack = credits[i["item"]]
         lines += ["%s: \"%s\" by %s, %s" % (i["label"], title, author, licence), "    %s" % page,
@@ -568,7 +642,9 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
     tex = os.path.join(mod, "Textures", "CharacterCreator", "Clothes")
     os.makedirs(tex, exist_ok=True)
     got, orders = {}, {}
-    before = earlier(os.path.join(root, "Clothes.xml")) if only else None
+    old = earlier(os.path.join(root, "Clothes.xml"))
+    old_zones = {piece: p.findall("Zone") for piece, p in old[1].items()}
+    before = old if only else None
     for pair in bases:
         name, sample = pair.split("=", 1)
         ground = Ground(os.path.join(kits, name), sample)
@@ -583,8 +659,10 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
             for item, r in zip(mine, pool.map(lambda i: write(os.path.join(root, name, i["id"] + ".ccw"), i, clothes, ground), mine)):
                 got[item["id"], name] = r
     some = {i: next(got[i["id"], k] for k in i["kits"] if (i["id"], k) in got) for i in map(Item, items) if any((i["id"], k) in got for k in i["kits"])}
-    clear = {}
+    clear, zones = {}, {}
     if with_textures:
+        colours = os.path.join(root, "Colours")
+        own = dict(some)
         with ThreadPoolExecutor(4) as pool:
             sets = {painted_as(i): i for i in some}
             for i in some:                                  # what any piece shows of the picture counts for all that share it
@@ -594,7 +672,17 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
             for f in () if only else os.listdir(tex):
                 if not any(f.startswith(s + "_") and "_" not in f[len(s) + 1:] for s in sets):
                     os.remove(os.path.join(tex, f))         # of a piece that is gone, or a preview's
-            clear = dict(zip(sets, pool.map(lambda i: paint(i, clothes, tex, *some[i][1:]), sets.values())))
+            for f in () if only or not os.path.isdir(colours) else os.listdir(colours):
+                if os.path.splitext(f)[0] not in sets:
+                    os.remove(os.path.join(colours, f))
+            painted = dict(zip(sets, pool.map(lambda i: paint(i, clothes, tex, *some[i][1:], colours), sets.values())))
+        clear = {name: p[0] for name, p in painted.items()}
+        total = {(n, z): m[shown(*some[sets[n]][1:], len(m))].sum() for n, p in painted.items() for z, m in p[1].items()}
+        for i in some:                                      # the zones this piece shows, and not just the edge of another piece's
+            _, much, base = painted[painted_as(i)]
+            at = shown(*own[i][1:], len(next(iter(much.values()))))
+            zones[i["id"]] = [ElementTree.Element("Zone", Id=z, Label=label, Kind=kind, At=str(k), Colour=" ".join(str(round(v)) for v in base[z]))
+                              for k, (z, (label, kind)) in enumerate(ZONES[painted_as(i)][0].items()) if much[z][at].mean() > LEAST and much[z][at].sum() > 0.05 * total[painted_as(i), z]]
     pieces = {}
     for i in some:
         see = clear.get(painted_as(i), os.path.exists(os.path.join(tex, painted_as(i) + "_alphamask.dds")))
@@ -603,6 +691,7 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
             p.set("Loose", "1")
         if see:
             p.set("Clear", "1")
+        p.extend(zones.get(i["id"], () if with_textures else old_zones.get(i["id"], ())))
         for k in i["kits"]:
             if (i["id"], k) in got:
                 sole = got[i["id"], k][0]
@@ -612,7 +701,7 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
         for piece, old in before[1].items():
             new = pieces.setdefault(piece, old)
             if new is not old:
-                new.extend(on for on in old if (piece, on.get("Kit")) not in got)
+                new.extend(on for on in old.findall("On") if (piece, on.get("Kit")) not in got)
     out = ElementTree.Element("Clothes")
     for k, o in orders.items():
         ElementTree.SubElement(out, "Kit", Name=k, Order=o)

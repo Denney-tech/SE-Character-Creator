@@ -5,12 +5,12 @@ using System.Threading.Tasks;
 namespace CharacterCreator
 {
 	/// <summary>
-	/// Writes a colour texture as a block-compressed DDS file (BC3, "DXT5") with all its smaller sizes. The alpha is 0
-	/// throughout: in the game's colour textures it says how metallic the surface is.
+	/// Writes a colour texture as a block-compressed DDS file (BC3, "DXT5") with all its smaller sizes. The alpha
+	/// says how metallic the surface is, in the game's colour textures.
 	/// </summary>
 	public static class Dds
 	{
-		/// <summary>Pixels are rows from the top, red in the lowest byte; width and height are powers of two.</summary>
+		/// <summary>Pixels are rows from the top, red in the lowest byte and alpha in the highest; width and height are powers of two.</summary>
 		public static void Write(string path, uint[] pixels, int width, int height)
 		{
 			if (width < 4 || height < 4 || (width & (width - 1)) != 0 || (height & (height - 1)) != 0)
@@ -66,8 +66,8 @@ namespace CharacterCreator
 					uint c = pixels[i + down];
 					uint d = pixels[i + down + right];
 					uint odd = (a & 0xFF00FF) + (b & 0xFF00FF) + (c & 0xFF00FF) + (d & 0xFF00FF) + 0x20002;
-					uint even = (a & 0xFF00) + (b & 0xFF00) + (c & 0xFF00) + (d & 0xFF00) + 0x200;
-					half[(y * nw) + x] = ((odd >> 2) & 0xFF00FF) | ((even >> 2) & 0xFF00);
+					uint even = ((a >> 8) & 0xFF00FF) + ((b >> 8) & 0xFF00FF) + ((c >> 8) & 0xFF00FF) + ((d >> 8) & 0xFF00FF) + 0x20002;
+					half[(y * nw) + x] = ((odd >> 2) & 0xFF00FF) | (((even >> 2) & 0xFF00FF) << 8);
 				}
 			});
 			width = nw;
@@ -85,6 +85,7 @@ namespace CharacterCreator
 				var r = new int[16];
 				var g = new int[16];
 				var b = new int[16];
+				var a = new int[16];
 				for (int bx = 0; bx < across; bx++)
 				{
 					for (int i = 0; i < 16; i++)
@@ -93,11 +94,39 @@ namespace CharacterCreator
 						r[i] = (int)(c & 255);
 						g[i] = (int)((c >> 8) & 255);
 						b[i] = (int)((c >> 16) & 255);
+						a[i] = (int)(c >> 24);
 					}
-					Block(r, g, b, data, (((by * across) + bx) * 16) + 8); // the first 8 bytes are the alpha: all 0
+					int at = ((by * across) + bx) * 16;
+					Alpha(a, data, at);
+					Block(r, g, b, data, at + 8);
 				}
 			});
 			return data;
+		}
+
+		/// <summary>The alpha of a block: its highest and lowest, and for each pixel which of eight steps from one to the other it takes.</summary>
+		static void Alpha(int[] a, byte[] data, int at)
+		{
+			int high = 0;
+			int low = 255;
+			foreach (int v in a)
+			{
+				high = Math.Max(high, v);
+				low = Math.Min(low, v);
+			}
+			data[at] = (byte)high;
+			data[at + 1] = (byte)low;
+			if (high == low)
+				return;
+			ulong bits = 0;
+			for (int i = 0; i < 16; i++)
+			{
+				int step = (((high - a[i]) * 14) + (high - low)) / (2 * (high - low)); // 0: highest, 7: lowest
+				ulong code = step == 0 ? 0u : step == 7 ? 1u : (uint)step + 1;
+				bits |= code << (3 * i);
+			}
+			for (int i = 0; i < 6; i++)
+				data[at + 2 + i] = (byte)(bits >> (8 * i));
 		}
 
 		/// <summary>

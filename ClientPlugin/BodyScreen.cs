@@ -124,8 +124,8 @@ namespace CharacterCreator
 			m_presetPicker = new StepList(new Vector2(Left + 0.09f, presetRow), new Vector2(0.2f, 0.04f)) { Name = "PresetList" };
 			m_presetPicker.ItemSelected += OnPresetPicked;
 			Controls.Add(m_presetPicker);
-			Controls.Add(Button(new Vector2(0.415f, presetRow), "Save as...", "Keep everything as it is now as a preset of your own", OnSaveAs, MyGuiControlButtonStyleEnum.Small));
-			m_deleteButton = Button(new Vector2(0.54f, presetRow), "Delete", "Delete this preset of yours", OnDelete, MyGuiControlButtonStyleEnum.Small);
+			Controls.Add(ListButton(new Vector2(0.4075f, presetRow), "Save as...", "Keep everything as it is now as a preset of your own", OnSaveAs));
+			m_deleteButton = ListButton(new Vector2(0.5375f, presetRow), "Delete", "Delete this preset of yours", OnDelete);
 			Controls.Add(m_deleteButton);
 			FillPresets(m_selected);
 
@@ -145,7 +145,7 @@ namespace CharacterCreator
 			float top = 0.172f + (row * RowOfLists);
 			AddSliders(new Vector2(Left, top), new Vector2(size.X - (2 * Left), size.Y - top - 0.125f));
 
-			Controls.Add(new MyGuiControlLabel(new Vector2(Left, size.Y - 0.1f), text: "Sliders: left and right keys to step, middle-click to type a number, right-click to reset. Lists: up and down keys.\nBeside this window, drag to turn and use the wheel to zoom. Other players see this character as it came.", textScale: 0.6f));
+			Controls.Add(new MyGuiControlLabel(new Vector2(Left, size.Y - 0.103f), text: "Sliders: left and right keys to step, middle-click to type a number, right-click to reset. Lists: up and down keys.\nBeside this window, drag to turn and use the wheel to zoom. Other players see this character as it came.", textScale: 0.6f));
 			float y = size.Y - 0.055f;
 			Controls.Add(Button(new Vector2(0.13f, y), "OK", "Keep this body", OnOk));
 			Controls.Add(Button(new Vector2(size.X / 2, y), "Reset all", "Back to how this character came, on every page", b => ResetAll()));

@@ -37,7 +37,7 @@ namespace CharacterCreator
 			Outfit kept = outfit.Copy();
 			OutfitRows rows = null;
 			StepList saved = null;
-			rows = new OutfitRows(kit, outfit, locker, () => Change(0));
+			rows = new OutfitRows(kit, outfit, locker, () => Change(0), new Vector2(0.5f, 0.5f));
 			rows.AddTo(page.Controls, s_corner + new Vector2(0, 0.025f), 0.42f);
 			page.Controls.Add(new MyGuiControlLabel(
 				s_corner + new Vector2(0, 0.035f + rows.Height),

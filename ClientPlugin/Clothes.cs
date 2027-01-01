@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Xml.Linq;
 using VRage.Utils;
 using VRageRender.Import;
@@ -14,6 +15,7 @@ namespace CharacterCreator
 	/// &lt;Clothes&gt;
 	///   &lt;Kit Name="Female" Order="..." /&gt;
 	///   &lt;Piece Id="cc.boots" Label="Boots" Slots="Boots" Layer="15" Textures="boots"&gt;
+	///     &lt;Zone Id="main" Label="Leather" Kind="leather" At="0" Colour="56 41 26" /&gt;
 	///     &lt;On Kit="Female" File="Female\cc.boots.ccw" Heel="0.03" Ball="0.03" /&gt;
 	///   &lt;/Piece&gt;
 	/// &lt;/Clothes&gt;
@@ -21,6 +23,8 @@ namespace CharacterCreator
 	/// Order is the kit's vertex order the pieces were made for. A piece takes one or more slots, lies over those of a lower Layer, and
 	/// comes in a shape for each kit it fits; Loose=1 marks what hangs round the legs, as a skirt does; Heel and Ball are its sole (see Footing), Clear says its cloth can be seen through; Textures
 	/// is the name of its maps in the mod's Textures\CharacterCreator\Clothes.
+	/// Its zones are the parts that take a colour of the player's (see Dye): Colours\&lt;Textures&gt;.jpg is its picture, and channel At of the .png
+	/// beside it says how much of each place is of that zone, whose average colour there is Colour.
 	/// Ids are saved with players' outfits and stay the same for good. Read-only after loading.
 	/// </summary>
 	public sealed class Clothes
@@ -31,6 +35,12 @@ namespace CharacterCreator
 
 		/// <summary>What the material names of pieces that hang loose end in.</summary>
 		public const string Loose = "_Loose";
+
+		/// <summary>What a zone is made of, and so which colours it takes: any, the leathers, the metals, or any and the metals.</summary>
+		public const string KindCloth = "cloth";
+		public const string KindLeather = "leather";
+		public const string KindMetal = "metal";
+		public const string KindPlate = "plate";
 
 		static readonly char[] s_space = { ' ' };
 
@@ -65,7 +75,7 @@ namespace CharacterCreator
 		/// What of these is worn on a kit's body, innermost first. Left out: Ids nobody knows, pieces that don't come for this kit
 		/// or were made for another version of it, and any whose slot an earlier one has taken.
 		/// </summary>
-		public List<Worn> On(Kit kit, IEnumerable<string> ids)
+		public List<Worn> On(Kit kit, IEnumerable<string> ids, Outfit colours = null, Dye.Colours own = default)
 		{
 			var worn = new List<Worn>();
 			var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -75,7 +85,13 @@ namespace CharacterCreator
 				if (p == null || !p.Fits(kit, out Shape shape) || taken.Overlaps(p.Slots) || !File.Exists(shape.File))
 					continue;
 				taken.UnionWith(p.Slots);
-				worn.Add(new Worn { Piece = p, Shape = shape });
+				var w = new Worn { Piece = p, Shape = shape };
+				foreach (Zone z in p.Zones)
+				{
+					if (colours != null && Dye.Resolve(z, colours.Colour(p.Id, z.Id), own, out Dye.Paint paint))
+						w.Dyes.Add(z.Id, paint);
+				}
+				worn.Add(w);
 			}
 			worn.Sort((a, b) => a.Piece.Layer != b.Piece.Layer ? a.Piece.Layer.CompareTo(b.Piece.Layer) : string.CompareOrdinal(a.Piece.Id, b.Piece.Id));
 			return worn;
@@ -85,6 +101,24 @@ namespace CharacterCreator
 		{
 			string v = (string)e.Attribute(attribute);
 			return string.IsNullOrWhiteSpace(v) ? throw new InvalidDataException(path + ": a " + e.Name + " has no " + attribute) : v.Trim();
+		}
+
+		/// <summary>A zone, or null for one of a kind this version doesn't know.</summary>
+		static Zone ReadZone(XElement e, string path)
+		{
+			string kind = Required(e, "Kind", path);
+			string[] colour = Required(e, "Colour", path).Split(s_space, StringSplitOptions.RemoveEmptyEntries);
+			int at = (int)e.Attribute("At");
+			if (at < 0 || at > 3 || colour.Length != 3 || (kind != KindCloth && kind != KindLeather && kind != KindMetal && kind != KindPlate))
+				return null;
+			return new Zone
+			{
+				Id = Required(e, "Id", path),
+				Label = Required(e, "Label", path),
+				Kind = kind,
+				At = at,
+				Colour = (byte.Parse(colour[0], CultureInfo.InvariantCulture) << 16) | (byte.Parse(colour[1], CultureInfo.InvariantCulture) << 8) | byte.Parse(colour[2], CultureInfo.InvariantCulture),
+			};
 		}
 
 		static float Number(XElement e, string attribute) =>
@@ -108,7 +142,12 @@ namespace CharacterCreator
 					IsLoose = (string)e.Attribute("Loose") == "1",
 					Clear = (string)e.Attribute("Clear") == "1",
 					Textures = Path.Combine(root, "Textures", Presets.Folder, Folder, Required(e, "Textures", path)),
+					Picture = Path.Combine(folder, "Colours", Required(e, "Textures", path)),
 				};
+				p.ZonePicture = p.Picture + ".png";
+				p.Picture += ".jpg";
+				if (File.Exists(p.Picture) && File.Exists(p.ZonePicture))
+					p.Zones.AddRange(e.Elements("Zone").Select(z => ReadZone(z, path)).Where(z => z != null));
 				foreach (XElement on in e.Elements("On"))
 				{
 					string kit = Required(on, "Kit", path);
@@ -128,6 +167,7 @@ namespace CharacterCreator
 		public sealed class Piece
 		{
 			public readonly Dictionary<string, Shape> Shapes = new Dictionary<string, Shape>(StringComparer.OrdinalIgnoreCase);    // by kit
+			public readonly List<Zone> Zones = new List<Zone>();
 			public string Id;
 			public string Label;
 			public string[] Slots;
@@ -135,6 +175,8 @@ namespace CharacterCreator
 			public bool Clear;
 			public bool IsLoose;            // it hangs round the legs, as a skirt or a coat does
 			public string Textures;         // their path, up to what each map's name ends in
+			public string Picture;          // what its colours are painted from
+			public string ZonePicture;
 
 			/// <summary>Named after the slot, so the game's lists of materials to hide in first person can name it.</summary>
 			public string Material => Cloth.MaterialPrefix + Slots[0] + (IsLoose ? Loose : string.Empty);
@@ -156,6 +198,16 @@ namespace CharacterCreator
 			}
 		}
 
+		/// <summary>A part of a piece that takes one colour.</summary>
+		public sealed class Zone
+		{
+			public string Id;
+			public string Label;
+			public string Kind;
+			public int At;                  // its channel in the zones' picture: 0 red, 1 green, 2 blue, 3 alpha
+			public int Colour;              // 0xRRGGBB
+		}
+
 		/// <summary>A piece's shape for one kit.</summary>
 		public sealed class Shape
 		{
@@ -167,6 +219,7 @@ namespace CharacterCreator
 		/// <summary>A piece on a kit's body.</summary>
 		public sealed class Worn
 		{
+			public readonly Dictionary<string, Dye.Paint> Dyes = new Dictionary<string, Dye.Paint>(StringComparer.Ordinal);    // by zone; none: as it was made
 			public Piece Piece;
 			public Shape Shape;
 
@@ -174,7 +227,7 @@ namespace CharacterCreator
 			public string Stamp => Piece.Id.ToLowerInvariant() + "/" + new FileInfo(Shape.File).Length + "/" + File.GetLastWriteTimeUtc(Shape.File).Ticks
 				+ "/" + Shape.Sole.Heel.ToString("R", CultureInfo.InvariantCulture) + "/" + Shape.Sole.Ball.ToString("R", CultureInfo.InvariantCulture)
 				+ "/" + Piece.Textures.ToLowerInvariant() + "/" + string.Join("+", Piece.Slots).ToLowerInvariant()
-				+ "/" + Piece.Layer.ToString(CultureInfo.InvariantCulture) + (Piece.Clear ? "/clear" : string.Empty) + (Piece.IsLoose ? "/loose" : string.Empty);
+				+ "/" + Piece.Layer.ToString(CultureInfo.InvariantCulture) + (Piece.Clear ? "/clear" : string.Empty) + (Piece.IsLoose ? "/loose" : string.Empty) + Dye.Describe(Piece, Dyes);
 		}
 	}
 }

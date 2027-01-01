@@ -15,6 +15,7 @@ namespace CharacterCreator
 		public const float RowHeight = 0.05f;
 		public const int Pause = 250;           // each outfit is a new model, so one per pause of the keys, not one per step
 		const float ListAt = 0.13f;
+		const float ButtonWidth = 0.09f;
 
 		/// <summary>In this order, and by these names; a mod's own slots follow by theirs.</summary>
 		static readonly string[] s_slots = { "Top", "Coat", "Armour", "Bottoms", "Gloves", "Boots" };
@@ -27,18 +28,23 @@ namespace CharacterCreator
 		readonly Outfit m_outfit;
 		readonly bool m_suitAllowed;
 		readonly Action m_changed;
+		readonly Vector2 m_middle;
+		readonly CharacterPanel m_view;
 		readonly List<Row> m_rows = new List<Row>();
 		MyGuiControlCombobox m_suit;
 		MyGuiControlLabel m_note;
 
-		/// <summary>suitAllowed: whether the space suit may be put on or taken off here.</summary>
-		public OutfitRows(Kit kit, Outfit outfit, bool suitAllowed, Action changed)
+		/// <summary>suitAllowed: whether the space suit may be put on or taken off here. middle: where a piece's colours open, on the screen. view: shows the character
+		/// behind them, if the screen does.</summary>
+		internal OutfitRows(Kit kit, Outfit outfit, bool suitAllowed, Action changed, Vector2 middle, CharacterPanel view = null)
 		{
 			m_kit = kit;
 			m_clothes = Bodies.ClothesFor(kit);
 			m_outfit = outfit;
 			m_suitAllowed = suitAllowed;
 			m_changed = changed;
+			m_middle = middle;
+			m_view = view;
 			var bySlot = new Dictionary<string, List<Clothes.Piece>>(StringComparer.OrdinalIgnoreCase);
 			foreach (Clothes.Piece p in m_clothes.Pieces)
 			{
@@ -96,6 +102,9 @@ namespace CharacterCreator
 				names.AddRange(row.Pieces.ConvertAll(p => p.Slots.Length > 1 ? p.Label + " (" + Others(p, row.Slot) + ")" : p.Label));
 				row.List = List(i + 1, Label(row.Slot), names, null);
 				row.List.ItemSelected += () => Pick(row);
+				row.Colours = CharacterPanel.Button(new Vector2(corner.X + width - (ButtonWidth / 2), row.List.Position.Y), "Colours", "Change the colours of what is worn here", b => Colour(row));
+				row.Colours.CustomStyle = CharacterPanel.TabStyle(new Vector2(ButtonWidth, 0.036f));
+				controls.Add(row.Colours);
 			}
 			m_note = new MyGuiControlLabel(corner + new Vector2(0, ((m_rows.Count + 1) * RowHeight) + (RowHeight / 2)), text: string.Empty, textScale: 0.65f);
 			controls.Add(m_note);
@@ -105,7 +114,7 @@ namespace CharacterCreator
 			{
 				float y = corner.Y + (at * RowHeight) + (RowHeight / 2);
 				controls.Add(new MyGuiControlLabel(new Vector2(corner.X, y), text: label));
-				var list = new StepList(new Vector2(corner.X + ListAt, y), new Vector2(width - ListAt, 0.04f), openItems: 12) { Pause = Pause };
+				var list = new StepList(new Vector2(corner.X + ListAt, y), new Vector2(width - ListAt - ButtonWidth - 0.008f, 0.04f), openItems: 12) { Pause = Pause };
 				if (tip != null)
 					list.SetToolTip(tip);
 				for (int i = 0; i < names.Count; i++)
@@ -124,6 +133,7 @@ namespace CharacterCreator
 			{
 				row.Worn = 1 + row.Pieces.FindIndex(p => worn.Exists(w => w.Piece == p));
 				row.List.SelectItemByKey(row.Worn, sendEvent: false);
+				row.Colours.Enabled = row.Worn > 0 && row.Pieces[row.Worn - 1].Zones.Count > 0;
 			}
 			m_note.Text = m_outfit.Suit ? "The clothes are under the suit. They show once it is off." : string.Empty;
 		}
@@ -159,6 +169,12 @@ namespace CharacterCreator
 			Changed();
 		}
 
+		void Colour(Row row)
+		{
+			if (row.Worn > 0)
+				MyGuiSandbox.AddScreen(new ColourScreen(m_middle, row.Pieces[row.Worn - 1], m_outfit, Changed, m_view));
+		}
+
 		void Changed()
 		{
 			Show();
@@ -170,6 +186,7 @@ namespace CharacterCreator
 			public string Slot;
 			public List<Clothes.Piece> Pieces;
 			public MyGuiControlCombobox List;
+			public MyGuiControlButton Colours;
 			public int Worn;            // the entry that is worn, as when it is baked: 0 for nothing, then the pieces
 		}
 	}
