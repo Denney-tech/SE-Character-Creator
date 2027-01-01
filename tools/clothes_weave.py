@@ -67,7 +67,7 @@ def noise(size, across, down, seed):
 def cloth(kind, size, mm):
     """The height of one kind of cloth, about -1..1, on a picture so many pixels wide, each mm wide."""
     step = max(KINDS[kind][0] / mm, LEAST)
-    count = max(1, round(size / step))                      # whole threads, so that it goes on over the picture's edges
+    count = 2 * max(1, round(size / step / 2))              # whole pairs of threads, so that it goes on over the picture's edges
     y, x = np.meshgrid(*[np.arange(size, dtype=np.float32) * count / size] * 2, indexing="ij")
     wave = lambda t: np.sin(2 * np.pi * t)  # noqa: E731
     if kind in ("jersey", "knit"):                          # columns of small Vs
