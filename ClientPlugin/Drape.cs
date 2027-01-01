@@ -25,6 +25,7 @@ namespace CharacterCreator
 		const float Room = 0.004f;              // m between the surface and cloth that the hollows held
 		const float Slack = 0.003f;             // m: cloth further off than it was made, by more than this, comes in by Drawn of the rest: a big chest pushes it too far out
 		const float Drawn = 0.8f;
+		const float Fitted = 0.006f;            // m from the chest: a fitted piece comes in to this
 		const float Pouch = 0.3f;               // m: a sheet up to this size, as a pouch, keeps its own shape
 		const float Most = 0.025f;              // m: as deep as one sheet stays under another
 		const float SideTo = 1.35f;             // radians: cloth is spread out in full in front, not under the arms
@@ -40,6 +41,7 @@ namespace CharacterCreator
 		readonly int m_rows;
 		readonly float[] m_skin;
 		readonly float[] m_loose;
+		readonly float[] m_tight;
 
 		Drape(float axis, float low, float full, float[] skin)
 		{
@@ -48,7 +50,10 @@ namespace CharacterCreator
 			m_full = full;
 			m_rows = skin.Length / Angles;
 			m_skin = skin;
-			m_loose = Fall(Span(skin), LooseSlope, Span(skin), Array.ConvertAll(skin, r => true));
+			float[] span = Span(skin);
+			bool[] all = Array.ConvertAll(skin, r => true);
+			m_loose = Fall(span, LooseSlope, span, all);
+			m_tight = Fall(span, Slope, span, all);
 		}
 
 		/// <summary>The chest of a trunk (faces, without the arms), whose fullest height is between low and high; null when there is none.</summary>
@@ -118,9 +123,10 @@ namespace CharacterCreator
 		/// <summary>
 		/// Lays cloth over this chest: its points are those from first on in at, its sheets (innermost first) are faces that count from 0. share tells how much of a
 		/// point goes with the trunk, not with an arm. What was drawn into a hollow is spread out again over the span.
-		/// off is each point's distance to the skin it was made for, deep how far it lies under the piece's outermost layer.
+		/// off is each point's distance to the skin it was made for, deep how far it lies under the piece's outermost layer. fitted: it is drawn in to the chest
+		/// and beneath it, however wide it was made.
 		/// </summary>
-		public void Lay(List<List<int>> sheets, Vector3[] at, int first, Func<int, float> share, Func<int, float> off, Func<int, float> deep, bool loose)
+		public void Lay(List<List<int>> sheets, Vector3[] at, int first, Func<int, float> share, Func<int, float> off, Func<int, float> deep, bool loose, bool fitted)
 		{
 			var faces = new List<int>();
 			sheets.ForEach(faces.AddRange);
@@ -140,9 +146,9 @@ namespace CharacterCreator
 			foreach (int i in points)
 			{
 				Vector3 p = at[first + i];
-				float r = Radius(p), more = r - At(m_loose, p.Y, Around(p)) - off(i) - Slack;
+				float r = Radius(p), more = r - At(fitted ? m_tight : m_loose, p.Y, Around(p)) - (fitted ? Math.Min(off(i), Fitted) : off(i) + Slack);
 				if (more > 0)
-					at[first + i] = To(p, r - (more * Drawn * Weight(p) * share(i)));
+					at[first + i] = To(p, r - (more * (fitted ? 1 : Drawn) * Weight(p) * share(i)));
 			}
 			float[] outer = Outline(trunk, at, first, m_axis, m_low, m_rows);
 			bool[] cloth = Array.ConvertAll(outer, r => r > 0);
@@ -152,7 +158,7 @@ namespace CharacterCreator
 				least[i] = m_skin[i] + Room;
 				outer[i] = Math.Max(outer[i], least[i]);
 			}
-			float[] map = Fall(Span(outer), loose ? LooseSlope : Slope, Span(least), cloth);
+			float[] map = Fall(Span(outer), loose && !fitted ? LooseSlope : Slope, Span(least), cloth);
 			HashSet<int> rim = Rim(faces, RimWidth);
 
 			var under = new Dictionary<int, float>();       // by point: how far it lies under what is outermost there ...

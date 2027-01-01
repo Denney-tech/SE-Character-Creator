@@ -15,7 +15,7 @@ namespace CharacterCreator
 	/// <summary>
 	/// A piece of clothing for one kit (a .ccw file, written by tools/clothes.py). Each of its points hangs on points of the body
 	/// or of the cage round it (see Cage) and moves as they do, so it needs no shapes of its own and keeps its thickness. It is
-	/// then kept off the skin and off what is worn under it. Buttons, buckles and the like keep their shape. Read-only once loaded.
+	/// then kept off the skin and off what is worn under it. Buttons, buckles, pouches and the like keep their shape and size. Read-only once loaded.
 	/// </summary>
 	public sealed class Cloth
 	{
@@ -44,6 +44,11 @@ namespace CharacterCreator
 		const float LayerApart = 0.0015f;
 		const int MostTwins = 8;
 		const float MostDepth = 0.01f;
+		const float Smallest = 0.85f;       // a hard part in the wearer's size: how much smaller ...
+		const float Largest = 1.25f;        // ... or larger than it was made
+		const float LiftReach = 0.05f;      // m: cloth or skin further from a hard part doesn't touch it
+		const float PlateRoom = 0.008f;     // m between a plate and what is under it, if it was made with as much: a knee bends beneath it
+		const float MostLift = 0.03f;       // m such a part is lifted at most, to lie on what is under it
 		const int Followed = 6;             // points of the cloth a hard part goes with
 
 		static readonly Dictionary<string, Cloth> s_loaded = new Dictionary<string, Cloth>(StringComparer.OrdinalIgnoreCase);
@@ -65,18 +70,25 @@ namespace CharacterCreator
 		int[] m_indices;
 		List<int> m_faces;          // in points: what bends ...
 		List<List<int>> m_sheets;   // ... the same in parts that aren't joined, as a shirt and the dungarees over it ...
-		List<Part> m_hard;          // ... and what doesn't
+		List<Part> m_hard;          // ... and what doesn't: small things on it ...
+		List<List<int>> m_things;   // ... and larger ones, which are among the sheets too
+		bool m_isSized;
 
 		public int Points => m_at.Length;
 
-		/// <summary>The piece in a file, read on first use.</summary>
-		public static Cloth Load(string path)
+		/// <summary>The piece in a file, read on first use. hard and sized: see Clothes.Piece.</summary>
+		public static Cloth Load(string path, float hard = 0, bool sized = false)
 		{
-			string key = path + "|" + File.GetLastWriteTimeUtc(path).Ticks;
+			string key = path + "|" + File.GetLastWriteTimeUtc(path).Ticks + "|" + hard + sized;
 			lock (s_loaded)
 			{
 				if (!s_loaded.TryGetValue(key, out Cloth c))
-					s_loaded.Add(key, c = Read(path));
+				{
+					c = Read(path);
+					c.m_isSized = sized;
+					c.FindThings(hard);
+					s_loaded.Add(key, c);
+				}
 				return c;
 			}
 		}
@@ -147,9 +159,9 @@ namespace CharacterCreator
 		/// Puts the points (from first on in at) on a body: moves are those of MakeHuman's points (see Cage), bare and at the
 		/// source vertices' places on the kit's base body and on this one, skin, bra and under faces in source vertices, under those of
 		/// what is worn beneath. kit names the base body. hips: the height of the hips' joint, for a loose piece. chest: null where cloth just
-		/// follows the skin. shoes: they keep their shape round the feet, which don't show in them.
+		/// follows the skin, and fitted: it is drawn in there. shoes: they keep their shape round the feet, which don't show in them.
 		/// </summary>
-		internal void Fit(string kit, Vector3[] moves, Vector3[] bare, Vector3[] at, int first, List<int> skin, List<int> bra, List<int> under, float? hips, Drape chest, bool shoes)
+		internal void Fit(string kit, Vector3[] moves, Vector3[] bare, Vector3[] at, int first, List<int> skin, List<int> bra, List<int> under, float? hips, Drape chest, bool shoes, bool fitted)
 		{
 			Laid laid;
 			lock (m_laid)
@@ -166,7 +178,7 @@ namespace CharacterCreator
 					p.Y = MathHelper.Lerp(laid.At[i].Y, p.Y, MathHelper.Clamp(laid.At[i].Y / SoleGives, 0, 1));
 				at[first + i] = p;
 			}
-			chest?.Lay(laid.Sheets, at, first, i => 1 - ArmShare(i), i => laid.Off[i], i => laid.Under[i], hips != null);
+			chest?.Lay(laid.Sheets, at, first, i => 1 - ArmShare(i), i => laid.Off[i], i => laid.Under[i], hips != null, fitted);
 			skin = laid.Skin;
 			List<int> faces = m_faces.ConvertAll(i => first + i);
 			Garments.KeepOff(faces, skin, at, Room, Reach, twins: Twins, gives: Gives);
@@ -175,6 +187,12 @@ namespace CharacterCreator
 			if (under.Count > 0)
 				Garments.KeepOff(faces, under, at, p => Apart + laid.Depth[p - first], UnderReach, ends: true, twins: Twins, gives: Gives);
 			Stack(laid.Sheets, at, first, skin, laid.Gives);
+			if (under.Count > 0)
+			{
+				skin = new List<int>(skin);
+				skin.AddRange(under);
+			}
+			Stiffen(laid.At, at, first, skin, laid.Own);
 			Carry(laid.At, at, first);
 
 			float Gives(int p) => laid.Gives[p - first];
@@ -379,6 +397,81 @@ namespace CharacterCreator
 			}
 		}
 
+		/// <summary>Finds the larger hard parts, and has each move with the same bones all over, so that no pose bends it.</summary>
+		void FindThings(float size)
+		{
+			m_things = Suit.Together(m_sheets.FindAll(s => s != m_faces && Suit.Size(m_at, new HashSet<int>(s)) <= size), m_at);
+			foreach (List<int> thing in m_things)
+			{
+				var points = new HashSet<int>(thing);
+				var sum = new float[m_bones.Length];
+				foreach (int p in points)
+				{
+					for (int k = 0; k < 4; k++)
+						sum[m_bone[p][k]] += m_weight[p][k];
+				}
+				var most = new int[sum.Length];
+				for (int i = 0; i < most.Length; i++)
+					most[i] = i;
+				Array.Sort(most, (a, b) => sum[a] != sum[b] ? sum[b].CompareTo(sum[a]) : a.CompareTo(b));
+				Vector4I bone = default;
+				Vector4 weight = default;
+				float all = 0;
+				for (int k = 0; k < 4 && k < most.Length; k++)
+					all += sum[most[k]];
+				for (int k = 0; k < 4 && k < most.Length; k++)
+				{
+					bone[k] = most[k];
+					weight[k] = sum[most[k]] / all;
+				}
+				foreach (int p in points)
+				{
+					m_bone[p] = bone;
+					m_weight[p] = weight;
+				}
+			}
+		}
+
+		/// <summary>Gives the larger hard parts, which were moved as if they bent, their shape back: that of from. Then they are lifted off
+		/// what they sank into: own is how far off it each point of the piece was on the base body, and is filled in when it is empty and at holds that.</summary>
+		void Stiffen(Vector3[] from, Vector3[] at, int first, List<int> skin, Dictionary<int, float> own)
+		{
+			if (m_things.Count == 0)
+				return;
+			var hard = new HashSet<int>();
+			var faces = new List<int>();
+			var points = m_things.ConvertAll(t => new List<int>(new HashSet<int>(t)).ToArray());
+			for (int t = 0; t < points.Count; t++)
+			{
+				hard.UnionWith(points[t]);
+				faces.AddRange(m_things[t].ConvertAll(i => first + i));
+				Vector3[] made = Array.ConvertAll(points[t], p => from[p]);
+				Matrix to = Suit.Similar(made, Array.ConvertAll(points[t], p => at[first + p]), Array.ConvertAll(points[t], p => 1f), m_isSized ? Smallest : 1, m_isSized ? Largest : 1);
+				for (int i = 0; i < made.Length; i++)
+					at[first + points[t][i]] = Vector3.Transform(made[i], to);
+			}
+			var under = new List<int>(skin);
+			for (int i = 0; i < m_faces.Count; i += 3)
+			{
+				if (!hard.Contains(m_faces[i]))
+					under.AddRange(new[] { first + m_faces[i], first + m_faces[i + 1], first + m_faces[i + 2] });
+			}
+			if (own.Count == 0)
+			{
+				var was = (Vector3[])at.Clone();
+				from.CopyTo(was, first);
+				Garments.Heights(faces, under, was, LiftReach, (int p, float height) => own[p - first] = height);
+			}
+			Dictionary<int, Vector3> lack = Garments.Lacks(faces, under, at, LiftReach, own, m_isSized ? PlateRoom : 0, first);
+			foreach (int[] part in points)
+			{
+				int[] placed = Array.ConvertAll(part, p => first + p);
+				Vector3 by = Garments.Lift(placed, lack, MostLift);
+				foreach (int p in placed)
+					at[p] += by;
+			}
+		}
+
 		/// <summary>The piece off the skin of the base body, and how far off it is there.</summary>
 		Laid Lay(Vector3[] bare, int first, List<int> skin, bool shoes)
 		{
@@ -394,8 +487,17 @@ namespace CharacterCreator
 			float[] gives = shoes ? Softness() : Array.ConvertAll(m_at, p => 1f);
 			Garments.KeepOff(faces, skin, both, p => Least, Reach, gives: p => gives[p - first]);
 			Stack(sheets, both, first, skin, gives);
+			var own = new Dictionary<int, float>();
+			Vector3[] made = m_at;
+			if (m_isSized)
+			{
+				// Plates and their straps were just laid over each other.
+				made = new Vector3[m_at.Length];
+				Array.Copy(both, first, made, 0, made.Length);
+			}
+			Stiffen(made, both, first, skin, own);
 			Carry(m_at, both, first);
-			var laid = new Laid { At = new Vector3[m_at.Length], Room = new float[m_at.Length], Skin = skin, Sheets = sheets, Gives = gives };
+			var laid = new Laid { At = new Vector3[m_at.Length], Room = new float[m_at.Length], Skin = skin, Sheets = sheets, Gives = gives, Own = own };
 			Array.Copy(both, first, laid.At, 0, laid.At.Length);
 			Garments.Heights(faces, skin, both, Reach, (p, h) => height[p - first] = Math.Max(h, Least));
 			laid.Off = Array.ConvertAll(height, h => float.IsNaN(h) ? Reach : h);
@@ -560,6 +662,7 @@ namespace CharacterCreator
 			public Vector3[] At;
 			public float[] Off;         // how far off the skin each point is
 			public float[] Gives;       // how far the skin can push each point, 0 to 1
+			public Dictionary<int, float> Own; // how far off what is under them the hard parts' points were made
 			public float[] Room;        // the least distance each point keeps to the skin
 			public float[] Depth;       // how far each lies above the lowest of the piece near it ...
 			public float[] Under;       // ... and below the highest ...

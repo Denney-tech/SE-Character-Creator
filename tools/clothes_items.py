@@ -4,6 +4,9 @@ id, item, label, slots it takes, layer (a piece lies over those with a lower one
 part: of an outfit made of parts that aren't joined, only the one that reaches lowest ("bottom") or all but that one ("top")
 gloss: how smooth it is, 0..1        metal: how much of it is metal, 0..1        faces: triangles it is thinned to
 loose: 1 for what hangs round the legs, as skirts and coats do
+hard: parts of it that aren't joined to the rest and are no larger than this (m) never bend or change size: pouches, buckles, plates
+sized: 1 if those come in the wearer's size, as armour does: larger or smaller as a whole
+fitted: 1 to draw it in to the chest and beneath it, for a dress made too wide there
 colour: in place of its picture (red, green, blue), for one with a logo on it; its folds stay
 page: where it is said to be CC0, when its own file says nothing of a licence
 Look at every new item's picture first: no maker's mark or logo may show.
@@ -38,15 +41,15 @@ CLOTHES = table((
     ("cc.skirt-pencil", "female_elegantsuit01", "Pencil skirt", "Bottoms", LEGS, WOMEN, {"part": "bottom", "loose": 1}),
     ("cc.skirt-tiered", "toigo_tiered_mini_skirt", "Tiered mini skirt", "Bottoms", LEGS, WOMEN, {"loose": 1}),
     ("cc.skirt-long", "toigo_long_full_skirt", "Long full skirt", "Bottoms", LEGS, WOMEN, {"loose": 1}),
-    ("cc.dress-shift", "toigo_shift_dress", "Shift dress", "Top Bottoms", LEGS, WOMEN, {"loose": 1}),
+    ("cc.dress-shift", "toigo_shift_dress", "Shift dress", "Top Bottoms", LEGS, WOMEN, {"loose": 1, "fitted": 1}),
     ("cc.dress-midi", "toigo_halter_dress_midi", "Halter dress", "Top Bottoms", LEGS, WOMEN, {"loose": 1}),
     ("cc.denim", "male_casualsuit01", "Denim shirt and trousers", "Top Bottoms", LEGS, MEN),
     ("cc.workwear", "male_worksuit01", "Dungarees and T-shirt", "Top Bottoms", LEGS, MEN),
     ("cc.suit-skirt", "toigo_female_suit", "Suit with skirt", "Top Bottoms", LEGS, WOMEN, {"loose": 1}),
     ("cc.bodysuit", "matcreator_mc-bodysuit-2021", "Bodysuit", "Top Bottoms", TUCKED, BOTH, {"gloss": 0.4}),
-    ("cc.mail", "rehmanpolanski_viking_tunic", "Mail tunic", "Top", SHIRT, MEN, {"loose": 1}),
+    ("cc.mail", "rehmanpolanski_viking_tunic", "Mail tunic", "Top", SHIRT, MEN, {"loose": 1, "hard": 0.07}),
     ("cc.trousers-leather", "rehmanpolanski_viking_pants", "Padded trousers", "Bottoms", LEGS, MEN),
-    ("cc.armour", "matcreator_mc-scifi-armor_jupiter7", "Armour plates and boots", "Armour Boots", PLATES, BOTH, {"gloss": 0.5}),
+    ("cc.armour", "matcreator_mc-scifi-armor_jupiter7", "Armour plates and boots", "Armour Boots", PLATES, BOTH, {"gloss": 0.5, "hard": 0.205, "sized": 1}),
     ("cc.boots-ankle", "toigo_ankle_boots_female", "Ankle boots", "Boots", SHOES, WOMEN, {"gloss": 0.45, "picture": ("toigo_ankle_boots_male", "BootsAnkleM.png")}),
     ("cc.boots-ankle-m", "toigo_ankle_boots_male", "Ankle boots", "Boots", SHOES, MEN, {"gloss": 0.45}),
     ("cc.boots-leather", "rehmanpolanski_viking_boots", "Leather boots", "Boots", HIGH, MEN, {"gloss": 0.35}),

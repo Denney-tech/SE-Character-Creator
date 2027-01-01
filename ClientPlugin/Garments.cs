@@ -20,6 +20,7 @@ namespace CharacterCreator
 		const float FaceGap = 0.0005f;      // m: how far a face is lifted off a skin vertex
 		const float Touching = 0.004f;      // m: skin that comes through a piece by no more than this is still beneath it
 		const float Least = 1e-5f;          // m: smaller pushes don't count
+		const float Slant = 0.7f;           // a hard thing is lifted clear of cloth that faces its way by this much (cosine), about 45 degrees
 		const int Rounds = 4;
 		const int Spread = 6;
 
@@ -50,7 +51,62 @@ namespace CharacterCreator
 		/// <summary>Tells how far outside the skin each point of cloth lies, where the skin is within reach.</summary>
 		public static void Heights(List<int> cloth, IList<int> skin, Vector3[] pos, float reach, Action<int, float> tell)
 		{
+			new Fitting(cloth, skin).Heights(pos, reach, (p, height, up) => tell(p, height));
+		}
+
+		/// <summary>The same, and which way is out of the skin there.</summary>
+		public static void Heights(List<int> cloth, IList<int> skin, Vector3[] pos, float reach, Action<int, float, Vector3> tell)
+		{
 			new Fitting(cloth, skin).Heights(pos, reach, tell);
+		}
+
+		/// <summary>
+		/// How far, and which way, each point of hard things must go to be as far out of the cloth under them as it was made: own is
+		/// how far off it that was, for the points from first on. What was made to lie in the cloth may,
+		/// and none needs more than most.
+		/// </summary>
+		public static Dictionary<int, Vector3> Lacks(List<int> things, IList<int> cloth, Vector3[] pos, float reach, IDictionary<int, float> own, float most = 0, int first = 0)
+		{
+			var lack = new Dictionary<int, Vector3>();
+			Heights(things, cloth, pos, reach, (p, height, up) =>
+			{
+				float least = own.TryGetValue(p - first, out float was) ? Math.Min(was, most) : float.MinValue;
+				lack[p] = height < least ? (least - height) * up : Vector3.Zero;
+			});
+			return lack;
+		}
+
+		/// <summary>
+		/// The one move that lifts a hard thing out of the cloth, most at most. None when it goes round something, and sank in on both sides;
+		/// with a little on the other side it isn't lifted clear, as it would sink in deeper there.
+		/// </summary>
+		public static Vector3 Lift(int[] points, Dictionary<int, Vector3> lack, float most)
+		{
+			Vector3 way = Vector3.Zero;
+			float all = 0;
+			foreach (int p in points)
+			{
+				if (!lack.TryGetValue(p, out Vector3 l))
+					continue;
+				way += l;
+				all += l.Length();
+			}
+			if (all <= 0 || way.Length() < 0.5f * all)
+				return Vector3.Zero;
+			way.Normalize();
+			float by = 0;       // as far as each lacks the way it goes ...
+			float clear = 0;    // ... and as far as it takes to get out of cloth that slants to that way
+			bool between = false;
+			foreach (int p in points)
+			{
+				if (!lack.TryGetValue(p, out Vector3 l) || l == Vector3.Zero)
+					continue;
+				float along = Vector3.Dot(l, way);
+				between |= along < 0;
+				by = Math.Max(by, along);
+				clear = Math.Max(clear, along / Math.Max(along * along / l.LengthSquared(), Slant * Slant));
+			}
+			return Math.Min(between ? by : clear, most) * way;
 		}
 
 		/// <summary>The faces with a corner within reach of a surface.</summary>
@@ -170,14 +226,14 @@ namespace CharacterCreator
 				m_near = Neighbours();
 			}
 
-			public void Heights(Vector3[] pos, float reach, Action<int, float> tell)
+			public void Heights(Vector3[] pos, float reach, Action<int, float, Vector3> tell)
 			{
 				m_cloth.Take(pos);
 				m_skin.Take(pos);
 				for (int i = 0; i < m_cloth.Points.Length; i++)
 				{
 					if (m_skin.Nearest(m_cloth.Points[i], reach, out Hit hit))
-						tell(m_cloth.From(i), hit.Height);
+						tell(m_cloth.From(i), hit.Height, hit.Normal);
 				}
 			}
 

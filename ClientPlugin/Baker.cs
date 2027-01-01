@@ -23,7 +23,7 @@ namespace CharacterCreator
 	public static class Baker
 	{
 		/// <summary>Bumped whenever a bake's output changes for the same inputs, so older cached models are not reused.</summary>
-		public const int BakeVersion = 11;
+		public const int BakeVersion = 13;
 
 		const string Bra = "CC_Base_WolgadeFemaleTop01";
 
@@ -106,7 +106,7 @@ namespace CharacterCreator
 			var clothes = new List<Dressed>();
 			foreach (Clothes.Worn w in suit == null && worn != null ? worn : Array.Empty<Clothes.Worn>())
 			{
-				var one = new Dressed { Worn = w, Cloth = Cloth.Load(w.Shape.File), First = points };
+				var one = new Dressed { Worn = w, Cloth = Cloth.Load(w.Shape.File, w.Piece.Hard, w.Piece.IsSized), First = points };
 				one.Cloth.Join(tags, parts, w.Piece.Look(), points, ref source, ref vertices);
 				points += one.Cloth.Points;
 				clothes.Add(one);
@@ -319,7 +319,7 @@ namespace CharacterCreator
 				bool shoes = c.Worn.Piece.Takes(Clothes.Boots);
 				bool plates = c.Worn.Piece.Takes("Armour");       // hard, with room for what is beneath
 				bool boots = c.Worn.Piece.Slots.Length == 1 && c.Worn.Piece.Slots[0] == Clothes.Boots;     // not armour that has some
-				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, plates && !c.Worn.Piece.Clear ? none : cups, boots ? none : under, c.Worn.Piece.IsLoose ? hips : (float?)null, plates ? null : chest, shoes);
+				c.Cloth.Fit(kit.Folder + "|" + kit.Stamp, moves, bare, at, c.First, skin, plates && !c.Worn.Piece.Clear ? none : cups, boots ? none : under, c.Worn.Piece.IsLoose ? hips : (float?)null, plates ? null : chest, shoes, c.Worn.Piece.IsFitted);
 				List<int> faces = c.Cloth.Faces(c.First);
 				if (boots && worn.Count > 0)
 					Garments.Tuck(worn, Garments.Outside(faces, skin, at, CoverReach), at, TuckRoom, CoverReach);
