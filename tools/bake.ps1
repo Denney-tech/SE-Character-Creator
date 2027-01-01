@@ -96,8 +96,10 @@ public static class CcResolver
             $id
         })
         $own = New-Object CharacterCreator.Dye+Colours
-        $worn = [CharacterCreator.Clothes]::Load([string[]](@($root) + $addOns)).On($k, $ids, $outfit, $own)
-        if ($worn.Count -ne $ids.Count) { throw "of $Wear only $(($worn | ForEach-Object { $_.Piece.Id }) -join ', ') can be worn together on this body" }
+        $clothes = [CharacterCreator.Clothes]::Load([string[]](@($root) + $addOns))
+        $fits = @($clothes.On($k, $ids, $outfit, $own, $true) | ForEach-Object { $_.Piece.Id } | Where-Object { $ids -contains $_ })
+        if ($fits.Count -ne $ids.Count) { throw "of $Wear only $($fits -join ', ') can be worn together on this body" }
+        $worn = $clothes.On($k, $ids, $outfit, $own, $false)    # without what the body's template has on already
     }
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $painted = if ($Portable) { Join-Path $root "Textures\CharacterCreator\Painted" } else { Join-Path (Split-Path -Parent $Out) "painted" }
