@@ -363,7 +363,7 @@ namespace CharacterCreator
 				height[i + Side + 1] += over;
 			}
 
-			// It moves as the cloth beneath it does on the whole, in one piece: an emblem never stretches.
+			// It moves with the one bone that moves the cloth beneath it the most: an emblem never stretches, and between bones that turn apart it would.
 			void Bind(out Vector4I bone, out Vector4 weight)
 			{
 				var sum = new Dictionary<int, float>();
@@ -383,7 +383,9 @@ namespace CharacterCreator
 						}
 					}
 				}
-				Best(sum, out bone, out weight);
+				int most = sum.OrderByDescending(s => s.Value).First().Key;
+				bone = new Vector4I(most, most, most, most);
+				weight = new Vector4(1, 0, 0, 0);
 			}
 
 			// What is under a patch gets as stiff as it is: cloth and skin there move with it, or they would come through.

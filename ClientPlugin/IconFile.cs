@@ -102,7 +102,7 @@ namespace CharacterCreator
 		static Format Head(BinaryReader r, out int width, out int height)
 		{
 			width = height = 0;
-			if (r.BaseStream.Length < 148 || r.ReadUInt32() != 0x20534444) // "DDS "
+			if (r.BaseStream.Length < 128 || r.ReadUInt32() != 0x20534444) // "DDS "
 				return Format.None;
 			r.ReadBytes(8);
 			height = r.ReadInt32();
@@ -118,7 +118,7 @@ namespace CharacterCreator
 				return bits == 32 && alphaMask == 0xFF000000 ? Format.Plain : Format.None;
 			if (letters == 0x35545844) // "DXT5"
 				return Format.Bc3;
-			if (letters != 0x30315844) // "DX10"
+			if (letters != 0x30315844 || r.BaseStream.Length < 148) // "DX10"
 				return Format.None;
 			uint dxgi = r.ReadUInt32();
 			r.ReadBytes(16);
