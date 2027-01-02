@@ -82,7 +82,7 @@ namespace CharacterCreator
 		public static List<Emblem> For(Outfit outfit, Dye.Colours own)
 		{
 			var all = new List<Emblem>();
-			if (outfit == null || outfit.Emblems.Count == 0 || string.IsNullOrEmpty(own.Icon) || !own.Faction.HasValue)
+			if (outfit == null || outfit.Emblems.Count == 0 || string.IsNullOrEmpty(own.Icon) || own.Icon.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || !own.Faction.HasValue)
 				return all;
 			string file = Path.IsPathRooted(own.Icon) ? own.Icon : Path.Combine(MyFileSystem.ContentPath, own.Icon);
 			if (!IconFile.IsReadable(file))
@@ -393,27 +393,69 @@ namespace CharacterCreator
 				foreach (MyMeshPartInfo part in parts)
 				{
 					string name = part.GetMaterialName();
-					if (!name.StartsWith(Cloth.MaterialPrefix, StringComparison.Ordinal) && !name.StartsWith("CC_Body_", StringComparison.Ordinal) && name != BeardCards.SkinMaterial)
+					bool isCloth = name.StartsWith(Cloth.MaterialPrefix, StringComparison.Ordinal);
+					if (!isCloth && !name.StartsWith("CC_Body_", StringComparison.Ordinal) && name != BeardCards.SkinMaterial)
 						continue;
+					foreach (List<int> points in isCloth ? HardParts(part.m_indices) : new List<List<int>>())
+					{
+						float most = points.Max(Much);
+						foreach (int v in points)
+						{
+							if (done.Add(v) && most > 0)
+								Mix(v, most);
+						}
+					}
 					foreach (int v in part.m_indices)
 					{
-						Vector3 p = at[v] - middle;
-						float beside = Math.Max(Math.Abs(Vector3.Dot(p, right)), Math.Abs(Vector3.Dot(p, up))) - (At.Size / 2);
-						float much = 1 - MathHelper.Clamp(beside / Around, 0, 1);
-						if (much <= 0 || Math.Abs(Vector3.Dot(p, outward)) > Deep || !done.Add(v))
-							continue;
-						much = much * much * (3 - (2 * much));
-						var sum = new Dictionary<int, float>();
-						for (int j = 0; j < 4; j++)
-						{
-							sum.TryGetValue(index[v][j], out float own);
-							sum[index[v][j]] = own + ((1 - much) * Part(share[v], j));
-							sum.TryGetValue(bone[j], out own);
-							sum[bone[j]] = own + (much * Part(weight, j));
-						}
-						Best(sum, out index[v], out share[v]);
+						float much = Much(v);
+						if (much > 0 && done.Add(v))
+							Mix(v, much);
 					}
 				}
+
+				// how stiff a point gets: 1 beneath the sheet, 0 away from it
+				float Much(int v)
+				{
+					Vector3 p = at[v] - middle;
+					float beside = Math.Max(Math.Abs(Vector3.Dot(p, right)), Math.Abs(Vector3.Dot(p, up))) - (At.Size / 2);
+					float much = 1 - MathHelper.Clamp(beside / Around, 0, 1);
+					return Math.Abs(Vector3.Dot(p, outward)) > Deep ? 0 : much * much * (3 - (2 * much));
+				}
+
+				void Mix(int v, float much)
+				{
+					var sum = new Dictionary<int, float>();
+					for (int j = 0; j < 4; j++)
+					{
+						sum.TryGetValue(index[v][j], out float own);
+						sum[index[v][j]] = own + ((1 - much) * Part(share[v], j));
+						sum.TryGetValue(bone[j], out own);
+						sum[bone[j]] = own + (much * Part(weight, j));
+					}
+					Best(sum, out index[v], out share[v]);
+				}
+			}
+
+			// The hard things of some cloth, as plates and buckles: each moves the same all over, so that no pose bends it, and must go on so.
+			List<List<int>> HardParts(List<int> corners)
+			{
+				var points = new Dictionary<Vector3, int>();
+				var there = new Dictionary<int, List<int>>();          // cloth has a point more than once where its picture is cut
+				var welded = new List<int>(corners.Count);
+				var known = new HashSet<int>();
+				foreach (int v in corners)
+				{
+					if (!points.TryGetValue(at[v], out int one))
+					{
+						points.Add(at[v], one = v);
+						there.Add(v, new List<int>());
+					}
+					if (known.Add(v))
+						there[one].Add(v);
+					welded.Add(one);
+				}
+				return Suit.Pieces(welded).ConvertAll(faces => faces.Distinct().SelectMany(p => there[p]).ToList())
+					.FindAll(piece => piece.TrueForAll(v => index[v].Equals(index[piece[0]]) && share[v] == share[piece[0]]));
 			}
 		}
 

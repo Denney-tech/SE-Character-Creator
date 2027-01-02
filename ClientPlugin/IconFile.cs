@@ -38,15 +38,18 @@ namespace CharacterCreator
 			Plain,
 		}
 
-		/// <summary>Whether Read can read a file.</summary>
+		/// <summary>Whether Read can read a file: it is there, whole, and of a format known here.</summary>
 		public static bool IsReadable(string file)
 		{
 			try
 			{
 				using (var r = new BinaryReader(File.OpenRead(file)))
-					return Head(r, out _, out _) != Format.None;
+				{
+					Format format = Head(r, out int width, out int height);
+					return format != Format.None && r.BaseStream.Length - r.BaseStream.Position >= Bytes(format, width, height);
+				}
 			}
-			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)
 			{
 				return false;
 			}
@@ -63,13 +66,13 @@ namespace CharacterCreator
 				var alpha = new byte[width * height];
 				if (format == Format.Plain)
 				{
-					byte[] pixels = Take(r, 4 * alpha.Length, file);
+					byte[] pixels = Take(r, Bytes(format, width, height), file);
 					for (int i = 0; i < alpha.Length; i++)
 						alpha[i] = pixels[(4 * i) + 3];
 					return alpha;
 				}
 				int across = (width + 3) / 4, down = (height + 3) / 4;
-				byte[] blocks = Take(r, 16 * across * down, file);
+				byte[] blocks = Take(r, Bytes(format, width, height), file);
 				var block = new byte[16];
 				for (int b = 0; b < across * down; b++)
 				{
@@ -87,6 +90,8 @@ namespace CharacterCreator
 				return alpha;
 			}
 		}
+
+		static int Bytes(Format format, int width, int height) => format == Format.Plain ? 4 * width * height : 16 * ((width + 3) / 4) * ((height + 3) / 4);
 
 		static byte[] Take(BinaryReader r, int count, string file)
 		{
