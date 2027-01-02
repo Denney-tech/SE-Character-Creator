@@ -6,6 +6,7 @@ param(
     [string]$Game = "C:\Program Files (x86)\Steam\steamapps\common\SpaceEngineers"
 )
 $ErrorActionPreference = "Stop"
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)     # before the folder changes
 $bin = Join-Path $Game "Bin64"
 $characters = Join-Path $Game "Content\Models\Characters"
 [Environment]::CurrentDirectory = $bin

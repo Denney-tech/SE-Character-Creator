@@ -86,7 +86,8 @@ namespace CharacterCreator
 				{
 					presets = Presets.Load(modRoot);
 					s_mods.Add(modRoot, presets);
-					if (presets != null && s_clips == null)
+					// not every mod with characters has clips
+					if (presets != null && (s_clips == null || s_clips.Count == 0))
 						s_clips = ClipsOf(modRoot);
 				}
 				Presets.Body body = presets?.Find(definition.Id.SubtypeName);
@@ -259,6 +260,7 @@ namespace CharacterCreator
 			}
 		}
 
+		/// <summary>A mod's clips; none when they can't be read, so that they are tried once.</summary>
 		static Clips ClipsOf(string modRoot)
 		{
 			try
@@ -270,7 +272,7 @@ namespace CharacterCreator
 			catch (Exception e)
 			{
 				MyLog.Default.WriteLine("CharacterCreator: the clips could not be read, the game's stay: " + e);
-				return null;
+				return new Clips();
 			}
 		}
 
