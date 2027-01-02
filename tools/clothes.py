@@ -754,7 +754,7 @@ def take(args, name):
     if name not in args:
         return None
     k = args.index(name)
-    if k + 1 == len(args) or args[k + 1].startswith("--"):
+    if k + 1 == len(args) or not args[k + 1] or args[k + 1].startswith("--"):
         raise SystemExit("error: %s needs a value\n%s" % (name, __doc__))
     value = args[k + 1]
     del args[k:k + 2]
