@@ -112,8 +112,8 @@ namespace CharacterCreator
 			}
 		}
 
-		/// <summary>Step 2, on the frame's blended pose. still: it stands and does nothing. place is where the character stands (null: unknown), gravity in the world.</summary>
-		public void AdaptPose(MyAnimationClip.BoneState[] result, float dt, bool sitting, bool ladder, bool holdingTool, bool still, MatrixD? place, Vector3 gravity, Settings s)
+		/// <summary>Step 2, on the frame's blended pose. flying: on its jetpack; still: it stands and does nothing. place is where the character stands (null: unknown), gravity in the world.</summary>
+		public void AdaptPose(MyAnimationClip.BoneState[] result, float dt, bool sitting, bool ladder, bool holdingTool, bool flying, bool still, MatrixD? place, Vector3 gravity, Settings s)
 		{
 			if (result == null || result.Length != Rig.Count)
 				return;
@@ -146,7 +146,7 @@ namespace CharacterCreator
 			double stands = s.Stance && still && r.IsBare ? Straight() : 0;
 			m_stance = dt > 0 ? m_stance + ((stands - m_stance) * (1 - Math.Exp(-StanceRate * dt))) : stands;
 
-			double light = s.Stance && r.IsBare && !sitting && !ladder && !holdingTool ? 1 : 0;
+			double light = s.Stance && r.IsBare && !sitting && !ladder && !holdingTool && !flying ? 1 : 0;
 			m_light = dt > 0 ? m_light + ((light - m_light) * (1 - Math.Exp(-StanceRate * dt))) : light;
 
 			if (s.LegIk && m_anchor < 1)

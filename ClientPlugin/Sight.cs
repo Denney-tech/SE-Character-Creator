@@ -175,6 +175,15 @@ namespace CharacterCreator
 			return looks.ToArray();
 		}
 
+		/// <summary>How far (m) a line goes along one axis until it leaves the cell it starts in; at is in cells.</summary>
+		static float ToSide(float at, float way)
+		{
+			if (way == 0)
+				return float.MaxValue;
+			float into = at - (float)Math.Floor(at);
+			return (way > 0 ? 1 - into : into) * Cell / Math.Abs(way);
+		}
+
 		bool IsSeen(Vector3 p, Vector3 normal)
 		{
 			if (normal.LengthSquared() < 1e-20f)
@@ -194,21 +203,40 @@ namespace CharacterCreator
 
 		bool IsStopped(Vector3 from, Vector3 way)
 		{
-			int last = -1;
-			// May pass a cell by near a corner: its faces lie in the cells beside it as well.
-			for (float t = 0; t <= Far; t += Cell / 4)
+			// every cell the line goes through, in turn: a face met near a cell's corner may lie in that cell only
+			Vector3 p = (from - m_low) / Cell;
+			Vector3I cell = Vector3I.Floor(p);
+			float nextX = ToSide(p.X, way.X), nextY = ToSide(p.Y, way.Y), nextZ = ToSide(p.Z, way.Z);
+			while (true)
 			{
-				int cell = CellAt(from + (way * t));
-				if (cell < 0 || cell == last)
-					continue;
-				last = cell;
-				for (int i = m_first[cell]; i < m_first[cell + 1]; i++)
+				if (cell.X >= 0 && cell.Y >= 0 && cell.Z >= 0 && cell.X < m_wide && cell.Y < m_high && cell.Z < m_deep)
 				{
-					if (Meets(from, way, 3 * m_faces[i]))
-						return true;
+					int c = (((cell.Y * m_deep) + cell.Z) * m_wide) + cell.X;
+					for (int i = m_first[c]; i < m_first[c + 1]; i++)
+					{
+						if (Meets(from, way, 3 * m_faces[i]))
+							return true;
+					}
+				}
+				float next = Math.Min(nextX, Math.Min(nextY, nextZ));
+				if (next > Far)
+					return false;
+				if (next == nextX)
+				{
+					cell.X += Math.Sign(way.X);
+					nextX += Cell / Math.Abs(way.X);
+				}
+				else if (next == nextY)
+				{
+					cell.Y += Math.Sign(way.Y);
+					nextY += Cell / Math.Abs(way.Y);
+				}
+				else
+				{
+					cell.Z += Math.Sign(way.Z);
+					nextZ += Cell / Math.Abs(way.Z);
 				}
 			}
-			return false;
 		}
 
 		/// <summary>Whether a face lies across a line, by the signs of the three volumes its sides span with the line.</summary>
@@ -223,15 +251,6 @@ namespace CharacterCreator
 				return false;
 			float t = Vector3.Dot(way, (a * u) + (b * v) + (c * w)) / sum;
 			return t >= 0 && t <= Far;
-		}
-
-		int CellAt(Vector3 p)
-		{
-			p = (p - m_low) / Cell;
-			if (p.X < 0 || p.Y < 0 || p.Z < 0)
-				return -1;
-			int x = (int)p.X, y = (int)p.Y, z = (int)p.Z;
-			return x < m_wide && y < m_high && z < m_deep ? (((y * m_deep) + z) * m_wide) + x : -1;
 		}
 
 		void Fill(Action<int, int> put)

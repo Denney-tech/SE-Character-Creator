@@ -98,7 +98,7 @@ namespace CharacterCreator
 			}
 		}
 
-		/// <summary>A body without the suit plays our clip in place of the game's, at the same share of its length; in the suit the game's again.</summary>
+		/// <summary>A body without the suit plays our clip in place of the game's, at the same share of its length; in the suit, or once adapting it failed, the game's again.</summary>
 		static void TrackPrefix(MyAnimationTreeNodeTrack __instance, ref MyAnimationUpdateData data)
 		{
 			if (!Settings.Enabled || data.Controller == null || Bodies.Clips == null)
@@ -106,7 +106,7 @@ namespace CharacterCreator
 			try
 			{
 				Adapter adapter = AdapterOf(data.Controller, data.CharacterBones);
-				MyAnimationClip other = adapter == null ? null : Bodies.Clips.Instead(s_clip(__instance), adapter.Rig.IsBare && Settings.Clips);
+				MyAnimationClip other = Bodies.Clips.Instead(s_clip(__instance), adapter != null && adapter.Rig.IsBare && Settings.Clips);
 				if (other == null)
 					return;
 				float share = __instance.GetLocalTimeNormalized();
@@ -156,9 +156,10 @@ namespace CharacterCreator
 				bool sitting = Flag(v, MyAnimationVariableStorageHints.StrIdSitting);
 				bool ladder = Flag(v, MyAnimationVariableStorageHints.StrIdLadder);
 				bool tool = Flag(v, MyAnimationVariableStorageHints.StrIdHoldingTool);
-				bool still = !sitting && !ladder && !tool && Value(v, MyAnimationVariableStorageHints.StrIdSpeed) < StillSpeed && !Flag(v, MyAnimationVariableStorageHints.StrIdCrouch)
-					&& !Flag(v, MyAnimationVariableStorageHints.StrIdFlying) && !Flag(v, MyAnimationVariableStorageHints.StrIdFalling) && !Flag(v, MyAnimationVariableStorageHints.StrIdJumping);
-				adapter.AdaptPose(animationUpdateData.BonesResult, (float)animationUpdateData.DeltaTimeInSecondsForMainLayer, sitting, ladder, tool, still, place, gravity, Settings);
+				bool flying = Flag(v, MyAnimationVariableStorageHints.StrIdFlying);
+				bool still = !sitting && !ladder && !tool && !flying && Value(v, MyAnimationVariableStorageHints.StrIdSpeed) < StillSpeed && !Flag(v, MyAnimationVariableStorageHints.StrIdCrouch)
+					&& !Flag(v, MyAnimationVariableStorageHints.StrIdFalling) && !Flag(v, MyAnimationVariableStorageHints.StrIdJumping);
+				adapter.AdaptPose(animationUpdateData.BonesResult, (float)animationUpdateData.DeltaTimeInSecondsForMainLayer, sitting, ladder, tool, flying, still, place, gravity, Settings);
 			}
 			catch (Exception e)
 			{
@@ -173,6 +174,9 @@ namespace CharacterCreator
 			{
 				if (s_entries.TryGetValue(controller, out Entry entry))
 				{
+					if (entry.Failed)
+						return;         // giving its clips back failed too: said once is enough
+					entry.Failed = true;
 					entry.Built = true;
 					entry.Adapter = null;
 				}
@@ -267,6 +271,7 @@ namespace CharacterCreator
 			public MyModel Model;
 			public WeakReference<MyEntity> Entity;
 			public bool Built;
+			public bool Failed;
 			public Adapter Adapter;
 		}
 	}
