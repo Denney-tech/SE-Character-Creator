@@ -142,6 +142,28 @@ namespace CharacterCreator
 			return outside;
 		}
 
+		/// <summary>Moves points of a surface inward, each by its own depth. Points in one place stay in one.</summary>
+		public static void Sink(IList<int> faces, Dictionary<int, float> depths, Vector3[] at)
+		{
+			var normals = new Dictionary<Vector3, Vector3>();
+			for (int i = 0; i + 2 < faces.Count; i += 3)
+			{
+				Vector3 a = at[faces[i]];
+				Vector3 face = Vector3.Cross(at[faces[i + 2]] - a, at[faces[i + 1]] - a);
+				for (int k = i; k < i + 3; k++)
+				{
+					normals.TryGetValue(at[faces[k]], out Vector3 sum);
+					normals[at[faces[k]]] = sum + face;
+				}
+			}
+			foreach (KeyValuePair<int, float> d in depths)
+			{
+				Vector3 normal = normals[at[d.Key]];
+				if (normal.LengthSquared() > 1e-20f)
+					at[d.Key] -= Vector3.Normalize(normal) * d.Value;
+			}
+		}
+
 		/// <summary>The points of thin (underwear) that lie against over, at most reach from it on either side, and further than margin from its edges.</summary>
 		public static HashSet<int> Against(IList<int> thin, IList<int> over, Vector3[] at, float reach, float margin) => Under(thin, over, at, reach, margin, (hit, normal) => true);
 

@@ -21,6 +21,8 @@ namespace CharacterCreator
 	/// </summary>
 	public static class Patches
 	{
+		const float StillSpeed = 0.1f;      // m/s: slower than this, a character stands
+
 		static readonly ConditionalWeakTable<MyAnimationController, Entry> s_entries = new ConditionalWeakTable<MyAnimationController, Entry>();
 		static readonly object s_lock = new object();
 		static ConditionalWeakTable<MyModel, Rig> s_rigs = new ConditionalWeakTable<MyModel, Rig>();
@@ -38,6 +40,7 @@ namespace CharacterCreator
 			s_clip = AccessTools.FieldRefAccess<MyAnimationTreeNodeTrack, MyAnimationClip>("m_animationClip");
 			h.Patch(
 				AccessTools.Method(typeof(MyAnimationTreeNodeTrack), nameof(MyAnimationTreeNodeTrack.Update)),
+				prefix: new HarmonyMethod(typeof(Patches), nameof(TrackPrefix)),
 				postfix: new HarmonyMethod(typeof(Patches), nameof(TrackPostfix)));
 			s_tracksPatched = true;
 		}
@@ -95,6 +98,27 @@ namespace CharacterCreator
 			}
 		}
 
+		/// <summary>A body without the suit plays our clip in place of the game's, at the same share of its length; in the suit, or once adapting it failed, the game's again.</summary>
+		static void TrackPrefix(MyAnimationTreeNodeTrack __instance, ref MyAnimationUpdateData data)
+		{
+			if (!Settings.Enabled || data.Controller == null || Bodies.Clips == null)
+				return;
+			try
+			{
+				Adapter adapter = AdapterOf(data.Controller, data.CharacterBones);
+				MyAnimationClip other = Bodies.Clips.Instead(s_clip(__instance), adapter != null && adapter.Rig.IsBare && Settings.Clips);
+				if (other == null)
+					return;
+				float share = __instance.GetLocalTimeNormalized();
+				__instance.SetClip(other);
+				__instance.SetLocalTimeNormalized(share);
+			}
+			catch (Exception e)
+			{
+				GiveUp(data.Controller, "changing a clip", e);
+			}
+		}
+
 		static void TrackPostfix(MyAnimationTreeNodeTrack __instance, ref MyAnimationUpdateData data)
 		{
 			if (!Settings.Enabled || data.Controller == null)
@@ -132,7 +156,10 @@ namespace CharacterCreator
 				bool sitting = Flag(v, MyAnimationVariableStorageHints.StrIdSitting);
 				bool ladder = Flag(v, MyAnimationVariableStorageHints.StrIdLadder);
 				bool tool = Flag(v, MyAnimationVariableStorageHints.StrIdHoldingTool);
-				adapter.AdaptPose(animationUpdateData.BonesResult, (float)animationUpdateData.DeltaTimeInSecondsForMainLayer, sitting, ladder, tool, place, gravity, Settings);
+				bool flying = Flag(v, MyAnimationVariableStorageHints.StrIdFlying);
+				bool still = !sitting && !ladder && !tool && !flying && Value(v, MyAnimationVariableStorageHints.StrIdSpeed) < StillSpeed && !Flag(v, MyAnimationVariableStorageHints.StrIdCrouch)
+					&& !Flag(v, MyAnimationVariableStorageHints.StrIdFalling) && !Flag(v, MyAnimationVariableStorageHints.StrIdJumping);
+				adapter.AdaptPose(animationUpdateData.BonesResult, (float)animationUpdateData.DeltaTimeInSecondsForMainLayer, sitting, ladder, tool, flying, still, place, gravity, Settings);
 			}
 			catch (Exception e)
 			{
@@ -147,6 +174,9 @@ namespace CharacterCreator
 			{
 				if (s_entries.TryGetValue(controller, out Entry entry))
 				{
+					if (entry.Failed)
+						return;         // giving its clips back failed too: said once is enough
+					entry.Failed = true;
 					entry.Built = true;
 					entry.Adapter = null;
 				}
@@ -159,6 +189,8 @@ namespace CharacterCreator
 			lock (s_lock)
 				return s_entries.TryGetValue(controller, out Entry entry) && entry.Entity != null && entry.Entity.TryGetTarget(out MyEntity e) ? e : null;
 		}
+
+		static float Value(MyAnimationVariableStorage v, MyStringId id) => v.GetValue(id, out float f) ? f : 0;
 
 		static bool Flag(MyAnimationVariableStorage v, MyStringId id) => v.GetValue(id, out float f) && f > 0.5f;
 
@@ -239,6 +271,7 @@ namespace CharacterCreator
 			public MyModel Model;
 			public WeakReference<MyEntity> Entity;
 			public bool Built;
+			public bool Failed;
 			public Adapter Adapter;
 		}
 	}

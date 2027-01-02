@@ -1,9 +1,9 @@
 r"""Pictures of a kit at given values: bakes each variant with the plugin's own Baker and shoots it with SE Character
 Viewer, as one sheet (a row of views per variant).
 
-usage: VIEWER_PYTHON -I tools/preview.py MOD OUT.png [--views front,face,...] [--columns N] [--clip NAME] [--time S] [--character CC_Male] [--extras MOD] [--port N] LABEL:VALUES[:HEEL/BALL|:suit|:ID+ID] ...
+usage: VIEWER_PYTHON -I tools/preview.py MOD OUT.png [--views front,face,...] [--columns N] [--clip NAME] [--time S,S,...] [--character CC_Male] [--extras MOD] [--port N] LABEL:VALUES[:HEEL/BALL|:suit|:ID+ID] ...
 
-VALUES is what tools/bake.ps1 takes, on top of the mod's character: "muscle=0.7,hair=3", or @PRESET, or both
+A sheet with several times shows each view at each of them. VALUES is what tools/bake.ps1 takes, on top of the mod's character: "muscle=0.7,hair=3", or @PRESET, or both
 ("@Slim,hair=3"). HEEL/BALL stands the body on a sole that high, in cm ("9/2"); suit puts the game's space suit on it, IDs clothes. Runs three shots at a time, on ports N to N + 2: sheets made at
 once need ranges that don't overlap. Needs the viewer's Python (Pillow).
 """
@@ -87,21 +87,22 @@ def main(mod, out, views, columns, variants, clip, time, character, extras, port
         fh.write(text.replace(one, "".join(blocks)))
 
     def shoot(job):
-        i, view = job
+        i, view, at = job
         args, size = VIEWS[view]
-        png = os.path.join(work, "v%d" % i, view + ".png")
-        env = dict(os.environ, CHARVIEW_CONTENT_ROOTS=os.pathsep.join((work, mod)), CHARVIEW_PLUGINS=PLUGIN)
-        run([PY, "-m", "charview", "shot", png, "--def", "CC_Preview_%d" % i, "--mod", work, "--clip", clip, "--t", time,
+        png = os.path.join(work, "v%d" % i, view + at + ".png")
+        env = dict(os.environ, CHARVIEW_CONTENT_ROOTS=os.pathsep.join((work, mod)), CHARVIEW_PLUGINS=PLUGIN, CHARACTER_CREATOR_CLIPS=mod)
+        run([PY, "-m", "charview", "shot", png, "--def", "CC_Preview_%d" % i, "--mod", work, "--clip", clip, "--t", at,
              "--gpu", "--tex", "2048", "--port", str(port + i % 3), "--size", "%dx%d" % size] + args, cwd=VIEWER, env=env)
         return png
 
+    times = time.split(",")
     # a lane has its own port, and one variant's shots share a dump the first of them makes
-    lanes = [[(i, v) for i in range(lane, len(variants), 3) for v in views] for lane in range(3)]
+    lanes = [[(i, v, t) for i in range(lane, len(variants), 3) for v in views for t in times] for lane in range(3)]
     with ThreadPoolExecutor(3) as pool:
         done = {}
         for lane, pngs in zip(lanes, pool.map(lambda lane: [shoot(j) for j in lane], lanes)):
             done.update(zip(lane, pngs))
-    width = sum(VIEWS[v][1][0] for v in views)
+    width = sum(VIEWS[v][1][0] for v in views) * len(times)
     height = max(VIEWS[v][1][1] for v in views) + 22
     rows = -(-len(variants) // columns)
     sheet = Image.new("RGB", (columns * width, rows * height), (24, 26, 30))
@@ -110,9 +111,10 @@ def main(mod, out, views, columns, variants, clip, time, character, extras, port
         x, y = i % columns * width, i // columns * height
         draw.text((x + 6, y + 5), label, fill=(235, 235, 235))
         for v in views:
-            im = Image.open(done[i, v]).convert("RGB")
-            sheet.paste(im, (x, y + 22))
-            x += im.width
+            for t in times:
+                im = Image.open(done[i, v, t]).convert("RGB")
+                sheet.paste(im, (x, y + 22))
+                x += im.width
     sheet.save(out)
     shutil.rmtree(work, ignore_errors=True)             # a failed run's stays, to look into
     print("wrote", out, sheet.size)

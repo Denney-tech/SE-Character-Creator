@@ -25,6 +25,15 @@ namespace CharacterCreator
 		const double ContactRate = 10;   // 1/s: how fast the shown offsets follow the contact step's
 		const double MaxContactSpeed = 0.6;    // m/s: ... at most, when a passing thigh moves them far at once
 		const double ContactSlack = 3;   // 1/s: how fast an offset shrinks until the leg holds it
+		const double StanceRate = 5;        // 1/s: how fast a body straightens up once it stands still
+		const double LightPosture = 0.85;   // Settings.Posture without the suit's weight, on foot with nothing in the hands
+		const double Bent = 0.68;           // hips over feet, for the legs' length: a pose this low is meant to be ...
+		const double Upright = 0.82;        // ... and one this high is standing
+		const double StandReach = 0.992;    // of the legs' length: how straight they get
+		const double MostRise = 0.10;       // m
+		const double NeckBack = 0.6;        // how much of the neck's forward bend goes
+		const double ArmBack = 0.8;         // how much of the way an arm is held in front goes
+		const double HandBefore = 0.04;     // m: a hand that hangs is a little in front of its shoulder
 		const double AnchorRate = 8;     // 1/s: how fast seated and ladder poses take over
 		const double KneeFront = 0.05;   // m: how far a straight leg's knee is taken to lie in front
 		const double SoftReach = 0.015;  // of a leg's length, the last bit it stretches ever more slowly
@@ -65,6 +74,8 @@ namespace CharacterCreator
 		readonly double[] m_lift = new double[2];   // how much higher each foot goes than the clip has it on this skeleton
 		readonly HairMotion m_hair;     // null: no long hair
 		double m_anchor;
+		double m_light;          // how far it moves as one without the suit's weight
+		double m_stance;         // how far the pose is the upright one of a body without its suit
 		double m_hang = double.NaN; // how much hanging arms are moved: none with a tool, in a seat or on a ladder; not known before the first pose
 		bool m_onLadder;         // the anchored pose is the ladder's, until it has let go
 
@@ -101,8 +112,8 @@ namespace CharacterCreator
 			}
 		}
 
-		/// <summary>Step 2, on the frame's blended pose. place is where the character stands (null: unknown), gravity in the world.</summary>
-		public void AdaptPose(MyAnimationClip.BoneState[] result, float dt, bool sitting, bool ladder, bool holdingTool, MatrixD? place, Vector3 gravity, Settings s)
+		/// <summary>Step 2, on the frame's blended pose. flying: on its jetpack; still: it stands and does nothing. place is where the character stands (null: unknown), gravity in the world.</summary>
+		public void AdaptPose(MyAnimationClip.BoneState[] result, float dt, bool sitting, bool ladder, bool holdingTool, bool flying, bool still, MatrixD? place, Vector3 gravity, Settings s)
 		{
 			if (result == null || result.Length != Rig.Count)
 				return;
@@ -132,13 +143,23 @@ namespace CharacterCreator
 				}
 			}
 
+			double stands = s.Stance && still && r.IsBare ? Straight() : 0;
+			m_stance = dt > 0 ? m_stance + ((stands - m_stance) * (1 - Math.Exp(-StanceRate * dt))) : stands;
+
+			double light = s.Stance && r.IsBare && !sitting && !ladder && !holdingTool && !flying ? 1 : 0;
+			m_light = dt > 0 ? m_light + ((light - m_light) * (1 - Math.Exp(-StanceRate * dt))) : light;
+
 			if (s.LegIk && m_anchor < 1)
 				Plant();
+			if (s.LegIk && m_stance > 1e-3)
+				Rise();
 			M3 headLocal = m_local[r.Head];
 			if (s.Neck)
 				SplitNeck();
 			if (s.Posture > 0)
-				EasePosture(s.Posture);
+				EasePosture(Math.Max(s.Posture + ((LightPosture - s.Posture) * m_light), m_stance));
+			if (s.Neck && m_stance > 1e-3)
+				EaseNeck(NeckBack * m_stance);
 			if (!m_onLadder && m_anchor > 1e-3 && !double.IsNaN(r.SeatBack))
 				Settle();
 			if (s.ArmIk && m_anchor > 1e-3)
@@ -292,16 +313,66 @@ namespace CharacterCreator
 		{
 			Rig r = Rig;
 			for (int k = 0; k < r.SpineBones.Length; k++)
+				Ease(r.SpineBones[k], r.ForwardSign[k], share);
+		}
+
+		/// <summary>The same for the neck. The head's own turn is put back by KeepGaze.</summary>
+		void EaseNeck(double share)
+		{
+			foreach (int b in new[] { Rig.Neck, Rig.Neck2, Rig.Neck3 })
+				Ease(b, Rig.ForwardSign[0], share);
+		}
+
+		void Ease(int b, double forward, double share)
+		{
+			Rig r = Rig;
+			M3 d = r.BindR[b].T * m_local[b];
+			V3 a = r.BindRw[b].T * new V3(1, 0, 0);
+			Quaternion q = d.ToQuat();
+			double th = 2 * Math.Atan2((q.X * a.X) + (q.Y * a.Y) + (q.Z * a.Z), q.W);
+			if (th * forward <= 0)
+				return;
+			M3 swing = d * M3.FromRotVec(a * th).T;
+			m_local[b] = r.BindR[b] * swing * M3.FromRotVec(a * (th * (1 - share)));
+		}
+
+		/// <summary>Whether the game's pose stands on both legs, which are no more than a little bent: 0 to 1.</summary>
+		double Straight()
+		{
+			double least = 1;
+			foreach (Rig.Leg leg in Rig.Legs)
 			{
-				int b = r.SpineBones[k];
-				M3 d = r.BindR[b].T * m_local[b];
-				V3 a = r.BindRw[b].T * new V3(1, 0, 0);
-				Quaternion q = d.ToQuat();
-				double th = 2 * Math.Atan2((q.X * a.X) + (q.Y * a.Y) + (q.Z * a.Z), q.W);
-				if (th * r.ForwardSign[k] <= 0)
-					continue;
-				M3 swing = d * M3.FromRotVec(a * th).T;
-				m_local[b] = r.BindR[b] * swing * M3.FromRotVec(a * (th * (1 - share)));
+				double full = (m_atRef[leg.Calf] - m_atRef[leg.Thigh]).Length + (m_atRef[leg.Foot] - m_atRef[leg.Calf]).Length;
+				least = Math.Min(least, (m_atRef[leg.Thigh].Y - m_atRef[leg.Foot].Y) / Math.Max(full, 1e-6));
+			}
+			return Smooth((least - Bent) / (Upright - Bent));
+		}
+
+		/// <summary>Lifts the hips until the longer reaching leg is all but straight. The feet stay.</summary>
+		void Rise()
+		{
+			Rig r = Rig;
+			double rise = MostRise;
+			foreach (Rig.Leg leg in r.Legs)
+			{
+				double full = (r.BindPw[leg.Calf] - r.BindPw[leg.Thigh]).Length + (r.BindPw[leg.Foot] - r.BindPw[leg.Calf]).Length;
+				V3 line = m_at0[leg.Thigh] - m_at0[leg.Foot];
+				double beside = (line.X * line.X) + (line.Z * line.Z), reach = full * StandReach;
+				rise = Math.Min(rise, Math.Sqrt(Math.Max(0, (reach * reach) - beside)) - line.Y);
+			}
+			if (rise <= 0)
+				return;
+			var shift = new V3(0, rise * m_stance, 0);
+			int parent = r.Parent[r.Pelvis];
+			M3 parentW = parent < 0 ? M3.Identity : m_worldRef[parent];
+			m_t[r.Pelvis] += parentW.T * shift;
+			var feet = new[] { m_at0[r.Legs[0].Foot], m_at0[r.Legs[1].Foot] };
+			for (int i = 0; i < r.Count; i++)
+				m_at0[i] += shift;
+			for (int side = 0; side < 2; side++)
+			{
+				m_at0[r.Legs[side].Calf] -= shift * 0.5;
+				m_at0[r.Legs[side].Foot] = feet[side];
 			}
 		}
 
@@ -410,6 +481,8 @@ namespace CharacterCreator
 				M3 handR = m_worldRef[arm.Palm];
 				if (s.Contact && m_hang > 1e-3)
 					Hang(arm, ref hand, ref pole);
+				if (m_stance > 1e-3 && !handsStay)
+					Drop(arm, ref hand, ref pole);
 				V3 dp = V3.Zero, de = V3.Zero;
 				if (s.Contact && r.LegProfiles != null)
 				{
@@ -457,6 +530,18 @@ namespace CharacterCreator
 				double move = wide + Math.Max(gap, MinRoom) - V3.Dot(at - m_at0[trunk], outward);
 				return outward * (share * Math.Min(MaxHang, Math.Max(-MaxHang, move)));
 			}
+		}
+
+		/// <summary>Without the suit's bulk an arm hangs from its shoulder, not in front of it.</summary>
+		void Drop(Rig.Arm arm, ref V3 hand, ref V3 elbow)
+		{
+			Rig r = Rig;
+			V3 front = m_worldRef[r.Pelvis] * (r.BindRw[r.Pelvis].T * new V3(0, 0, -1));
+			r.Fk(m_local, m_t, m_world, m_at);
+			V3 shoulder = m_at[arm.Upperarm];
+			double before = V3.Dot(hand - shoulder, front), share = m_stance * Smooth((shoulder.Y - hand.Y - 0.25) / 0.15);    // only one that hangs
+			hand -= front * (share * ArmBack * Math.Max(0, before - HandBefore));
+			elbow -= front * (share * ArmBack * Math.Max(0, V3.Dot(elbow - shoulder, front)));
 		}
 
 		void SolveLegs()
