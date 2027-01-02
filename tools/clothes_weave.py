@@ -99,7 +99,7 @@ def photo(kind, mm):
     name, wide = PHOTOS[kind][:2]
 
     def read(*words):
-        found = [f for w in words for f in glob.glob(os.path.join(FABRICS, name, "*_%s_*" % w))]
+        found = [f for w in words for f in sorted(glob.glob(os.path.join(glob.escape(os.path.join(FABRICS, name)), "*_%s_*" % w)))]
         if not found:
             raise SystemExit("error: no %s picture of %s in %s" % (words[0], name, FABRICS))
         with Image.open(found[0]) as im:
