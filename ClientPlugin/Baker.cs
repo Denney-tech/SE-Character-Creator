@@ -24,7 +24,7 @@ namespace CharacterCreator
 	public static class Baker
 	{
 		/// <summary>Bumped whenever a bake's output changes for the same inputs, so older cached models are not reused.</summary>
-		public const int BakeVersion = 15;
+		public const int BakeVersion = 16;
 
 		const string Bra = "CC_Base_WolgadeFemaleTop01";
 
@@ -54,7 +54,7 @@ namespace CharacterCreator
 		/// A file name for this kit and these values; the same inputs always give the same name. The mod's folder
 		/// counts, because the baked model holds full paths to its textures.
 		/// </summary>
-		public static string CacheName(Kit kit, IDictionary<string, float> values, Footing footing = default, string suit = null, IList<Clothes.Worn> worn = null)
+		public static string CacheName(Kit kit, IDictionary<string, float> values, Footing footing = default, string suit = null, IList<Clothes.Worn> worn = null, IList<Emblem> emblems = null)
 		{
 			var text = new StringBuilder();
 			text.Append(BakeVersion).Append('|').Append(kit.Stamp).Append('|').Append(kit.ModRoot.ToLowerInvariant());
@@ -74,6 +74,8 @@ namespace CharacterCreator
 				text.Append("|cage=").Append(kit.CageStamp);
 				foreach (Clothes.Worn w in worn)
 					text.Append("|wear=").Append(w.Stamp);
+				foreach (Emblem e in emblems ?? Array.Empty<Emblem>())
+					text.Append("|emblem=").Append(e.Stamp);
 			}
 			return kit.Name + "_" + Kit.Hash(text.ToString()) + ".mwm";
 		}
@@ -81,10 +83,10 @@ namespace CharacterCreator
 		/// <summary>
 		/// Bakes and writes the model to path (through a temporary file, so a reader never sees half of it). textures are
 		/// the painted ones its materials get. footing is what the body stands on, suit the model file of the game's suit it wears (null: none), which has soles of its own, worn the clothes, innermost first (see Clothes.On), whose soles
-		/// come before footing; under the suit they stay out. A portable model names its textures relative to the mod, for a model that
+		/// come before footing; under the suit they stay out. emblems lie on the clothes. A portable model names its textures relative to the mod, for a model that
 		/// ships in it; any other one by full path.
 		/// </summary>
-		public static void Bake(Kit kit, IDictionary<string, float> values, string path, IEnumerable<Paint.Texture> textures, bool portable = false, Footing footing = default, string suit = null, IList<Clothes.Worn> worn = null)
+		public static void Bake(Kit kit, IDictionary<string, float> values, string path, IEnumerable<Paint.Texture> textures, bool portable = false, Footing footing = default, string suit = null, IList<Clothes.Worn> worn = null, IList<Emblem> emblems = null)
 		{
 			var importer = new MyModelImporter();
 			importer.ImportData(kit.TemplatePath);
@@ -242,6 +244,8 @@ namespace CharacterCreator
 			Look.Choice brows = kit.Look.Chosen(Look.Brows, values);
 			if (kit.Look.PlantedBrows(brows))
 				kit.Look.Undercoat.Grow(tags, parts, source, newPos, outward, BeardCards.Brows + brows.Id, 1, BeardCards.BrowMaterial, plain);
+			foreach (Emblem e in emblems ?? Array.Empty<Emblem>())
+				e.Add(tags, parts);
 			foreach (MyMeshPartInfo part in parts.FindAll(p => p.GetMaterialName().StartsWith(Cloth.MaterialPrefix, StringComparison.Ordinal)))
 				BothSides(part.m_indices);
 			Measure(tags, parts);

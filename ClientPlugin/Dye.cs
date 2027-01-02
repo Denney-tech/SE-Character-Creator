@@ -211,6 +211,8 @@ namespace CharacterCreator
 		{
 			public int? Suit;
 			public int? Faction;
+			public string Icon;             // the faction's, a file ...
+			public int Ink;                 // ... and the colour it is drawn in
 		}
 
 		/// <summary>A named colour.</summary>

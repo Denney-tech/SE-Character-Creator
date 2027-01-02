@@ -31,6 +31,8 @@ that companion mod isn't released yet.
   medical room's wardrobe or a locker. Outfits can be saved by name.
 - Each part of a piece of clothing (cloth, stripes, trim, leather, buckles, armour plates) takes a colour of its own: any colour
   for cloth, or your suit's or faction's, which it then follows; leather and metal come in a range of real tones.
+- Your faction's emblem on the clothes: chest, back or sleeves, as a round or square patch or the icon alone, in the faction's
+  own icon and colours.
 - Your body and outfit are saved on your PC and used in every world with the mod.
 - The game's own animations are adapted to each body's skeleton, so every body moves naturally, sits in seats and
   climbs ladders with one animation set.

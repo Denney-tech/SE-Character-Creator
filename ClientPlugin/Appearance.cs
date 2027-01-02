@@ -14,7 +14,7 @@ namespace CharacterCreator
 	/// &lt;Appearance&gt;
 	///   &lt;Body Kit="Female"&gt;&lt;Value Name="muscle" Value="0.7" /&gt;...&lt;/Body&gt;
 	///   &lt;Preset Kit="Female" Name="Mine"&gt;...&lt;/Preset&gt;
-	///   &lt;Outfit Kit="Female" Suit="0"&gt;&lt;Wear Id="cc.tee" /&gt;...&lt;Colour Of="cc.tee" Zone="main" Is="#A02020" /&gt;...&lt;/Outfit&gt;
+	///   &lt;Outfit Kit="Female" Suit="0"&gt;&lt;Wear Id="cc.tee" /&gt;...&lt;Colour Of="cc.tee" Zone="main" Is="#A02020" /&gt;...&lt;Emblem At="chest-left" As="round" /&gt;...&lt;/Outfit&gt;
 	///   &lt;OutfitPreset Kit="Female" Name="Work" Suit="0"&gt;...&lt;/OutfitPreset&gt;
 	/// &lt;/Appearance&gt;
 	/// </code>
@@ -127,6 +127,7 @@ namespace CharacterCreator
 			var all = new List<object> { new XAttribute("Suit", outfit.Suit ? "1" : "0") };
 			all.AddRange(outfit.Pieces.Select(id => new XElement("Wear", new XAttribute("Id", id))));
 			all.AddRange(outfit.Colours.SelectMany(p => p.Value.Select(z => new XElement("Colour", new XAttribute("Of", p.Key), new XAttribute("Zone", z.Key), new XAttribute("Is", z.Value)))));
+			all.AddRange(outfit.Emblems.Select(m => new XElement("Emblem", new XAttribute("At", m.Key), new XAttribute("As", m.Value))));
 			return all.ToArray();
 		}
 
@@ -136,6 +137,8 @@ namespace CharacterCreator
 			outfit.Pieces.AddRange(e.Elements("Wear").Select(w => Attribute(w, "Id")));
 			foreach (XElement c in e.Elements("Colour"))
 				outfit.SetColour(Attribute(c, "Of"), Attribute(c, "Zone"), Attribute(c, "Is"));
+			foreach (XElement m in e.Elements("Emblem"))
+				outfit.Emblems[Attribute(m, "At")] = Attribute(m, "As");
 			return outfit;
 		}
 
