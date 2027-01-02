@@ -1,12 +1,15 @@
 r"""Makes clothes from MakeHuman community items for a mod: a file per piece and kit, and their textures.
 
 usage: python -I tools/clothes.py KITS MOD CLOTHES[;CLOTHES...] Female=BASE_SAMPLE Male=BASE_SAMPLE [--extras] [--only ID,...] [--no-textures]
+       [--fabrics FOLDER]
 
 KITS holds the kits (tools/kit.py, and tools/cage.py's Cage.ccs in each), CLOTHES the folders with one per item, each BASE_SAMPLE a kit's
 base sample (scene.npz, helpers.npy). Into MOD go CharacterCreator\Clothes\Clothes.xml with KIT\ID.ccw beside it, and
 Textures\CharacterCreator\Clothes. The items are those of tools/clothes_items.py; each must say in its own file that it is CC0,
 or say nothing there and have its page named in the list (page). With --extras they are the CC BY ones of tools/extras_clothes.py, for
 the Extras mod (built first by tools/extras.py), whose CREDITS.txt gets a line for each.
+
+FOLDER holds photographs of cloth (tools/clothes_weave.py); without it the threads are made from numbers.
 
 The plugin colours pieces from what is in CharacterCreator\Clothes\Colours: a picture of each texture (NAME.jpg) and of its zones (NAME.png, a zone a
 channel: how much of each place takes that zone's colour; see tools/clothes_zones.py). Clothes.xml names the zones each piece shows, with their
@@ -18,6 +21,7 @@ slider; its bone weights come from the skin nearest to it. ClientPlugin/Cloth.cs
   (MakeHuman's number), ties x float32 share, 4 x byte bone, 4 x float32 weight; per corner: int32 point, 3 float32 normal,
   3 float32 tangent, 3 float32 binormal, 2 float32 uv; indices x int32 (corners, wound as the game's)
 """
+import argparse
 import gzip
 import os
 import re
@@ -746,16 +750,21 @@ class Item(dict):
         return hash(self["id"])
 
 
+def value(text):
+    if not text:
+        raise argparse.ArgumentTypeError("is empty")
+    return text
+
+
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    chosen = None
-    if "--only" in args:
-        k = args.index("--only")
-        chosen = set(args[k + 1].split(","))
-        del args[k:k + 2]
-    full = "--no-textures" not in args
-    by = "--extras" in args
-    args = [a for a in args if a not in ("--no-textures", "--extras")]
-    if len(args) < 4:
-        raise SystemExit(__doc__)
-    main(args[0], args[1], args[2], args[3:], chosen, full, by)
+    cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    for name in ("kits", "mod", "clothes"):
+        cli.add_argument(name, type=value)
+    cli.add_argument("bases", nargs="+", type=value, metavar="KIT=BASE")
+    cli.add_argument("--only", type=value, metavar="ID,ID")
+    cli.add_argument("--fabrics", type=value, metavar="FOLDER")
+    cli.add_argument("--no-textures", action="store_true")
+    cli.add_argument("--extras", action="store_true")
+    args = cli.parse_intermixed_args()
+    clothes_weave.FABRICS = args.fabrics
+    main(args.kits, args.mod, args.clothes, args.bases, set(args.only.split(",")) if args.only else None, not args.no_textures, args.extras)
