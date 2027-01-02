@@ -749,17 +749,23 @@ class Item(dict):
         return hash(self["id"])
 
 
+def take(args, name):
+    """What follows an option, both taken out of args; None without the option."""
+    if name not in args:
+        return None
+    k = args.index(name)
+    if k + 1 == len(args) or args[k + 1].startswith("--"):
+        raise SystemExit("error: %s needs a value\n%s" % (name, __doc__))
+    value = args[k + 1]
+    del args[k:k + 2]
+    return value
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
-    chosen = None
-    if "--only" in args:
-        k = args.index("--only")
-        chosen = set(args[k + 1].split(","))
-        del args[k:k + 2]
-    if "--fabrics" in args:
-        k = args.index("--fabrics")
-        clothes_weave.FABRICS = args[k + 1]
-        del args[k:k + 2]
+    only = take(args, "--only")
+    chosen = set(only.split(",")) if only else None
+    clothes_weave.FABRICS = take(args, "--fabrics")
     full = "--no-textures" not in args
     by = "--extras" in args
     args = [a for a in args if a not in ("--no-textures", "--extras")]
