@@ -66,8 +66,9 @@ and check body data. Some need a body pipeline and test tools that aren't part o
 ## Credits and licence
 
 - This project's own code: [MIT](LICENSE).
-- Space Engineers belongs to Keen Software House. No game files are included here, and use with the game is subject to
-  the [Space Engineers EULA](https://www.spaceengineersgame.com/eula/).
+- Space Engineers belongs to Keen Software House. Parts of `Mod/Data/Characters.sbc` are modified from the game's own
+  character definitions: they remain Keen's and aren't covered by the MIT licence. No other game files are included
+  here, and use with the game is subject to the [Space Engineers EULA](https://www.spaceengineersgame.com/eula/).
 - Base body, shapes, skins and hair for the character mods: [MakeHuman](http://www.makehumancommunity.org/) through
   MPFB, released under CC0, and clothes by MakeHuman community members under CC0. Standing and walking clips:
   [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app), CC0. The Extras mod is made from
