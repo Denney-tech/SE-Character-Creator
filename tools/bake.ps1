@@ -102,7 +102,7 @@ public static class CcResolver
         $own = New-Object CharacterCreator.Dye+Colours
         if ($Faction) {
             # the colours are the last two: the icon's path may have slashes of its own
-            if ($Faction -notmatch "^(.+)/([^/]+)/([^/]+)$") { throw "-Faction takes ICON/#GROUND/#INK, not $Faction" }
+            if ($Faction -notmatch "^(.+)/(#[0-9a-f]{6})/(#[0-9a-f]{6})$") { throw "-Faction takes ICON/#GROUND/#INK, not $Faction" }
             $own.Icon, $ground, $ink = $Matches[1..3]
             $own.Icon = (Resolve-Path (Join-Path $Bin64 "..\Content\$($own.Icon)")).Path
             $own.Faction = [CharacterCreator.Dye]::Parse($ground)
