@@ -18,8 +18,8 @@ namespace CharacterCreator
 		const float ButtonWidth = 0.09f;
 
 		/// <summary>In this order, and by these names; a mod's own slots follow by theirs.</summary>
-		static readonly string[] s_slots = { "Top", "Coat", "Armour", "Bottoms", "Gloves", "Boots" };
-		static readonly string[] s_labels = { "Top", "Coat", "Over it", "Legs", "Gloves", "Shoes" };
+		static readonly string[] s_slots = { "Top", "Coat", "Armour", "Bottoms", "Gloves", "Boots", Clothes.UnderwearTop, Clothes.Underwear };
+		static readonly string[] s_labels = { "Top", "Coat", "Over it", "Legs", "Gloves", "Shoes", "Underwear top", "Underwear" };
 
 		static readonly string[] s_offOn = { "Off", "On" };
 
@@ -62,8 +62,8 @@ namespace CharacterCreator
 			foreach (string slot in slots)
 			{
 				List<Clothes.Piece> pieces = bySlot[slot];
-				pieces.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Label, b.Label));
-				m_rows.Add(new Row { Slot = slot, Pieces = pieces });
+				pieces.Sort((a, b) => a.IsDefault != b.IsDefault ? b.IsDefault.CompareTo(a.IsDefault) : StringComparer.CurrentCultureIgnoreCase.Compare(a.Label, b.Label));
+				m_rows.Add(new Row { Slot = slot, Pieces = pieces, IsAlways = pieces[0].IsDefault });
 			}
 		}
 
@@ -98,8 +98,8 @@ namespace CharacterCreator
 			for (int i = 0; i < m_rows.Count; i++)
 			{
 				Row row = m_rows[i];
-				var names = new List<string> { "Nothing" };
-				names.AddRange(row.Pieces.ConvertAll(p => p.Slots.Length > 1 ? p.Label + " (" + Others(p, row.Slot) + ")" : p.Label));
+				List<string> names = row.Pieces.ConvertAll(p => p.Slots.Length > 1 ? p.Label + " (" + Others(p, row.Slot) + ")" : p.Label);
+				names.Insert(0, row.IsAlways ? null : "Nothing");
 				row.List = List(i + 1, Label(row.Slot), names, null);
 				row.List.ItemSelected += () => Pick(row);
 				row.Colours = CharacterPanel.Button(new Vector2(corner.X + width - (ButtonWidth / 2), row.List.Position.Y), "Colours", "Change the colours of what is worn here", b => Colour(row));
@@ -118,7 +118,10 @@ namespace CharacterCreator
 				if (tip != null)
 					list.SetToolTip(tip);
 				for (int i = 0; i < names.Count; i++)
-					list.AddItem(i, names[i], sort: false);
+				{
+					if (names[i] != null)
+						list.AddItem(i, names[i], sort: false);
+				}
 				controls.Add(list);
 				return list;
 			}
@@ -128,7 +131,7 @@ namespace CharacterCreator
 		public void Show()
 		{
 			m_suit.SelectItemByKey(m_outfit.Suit ? 1 : 0, sendEvent: false);
-			List<Clothes.Worn> worn = m_clothes.On(m_kit, m_outfit.Pieces);
+			List<Clothes.Worn> worn = m_clothes.On(m_kit, m_outfit.Pieces, all: true);
 			foreach (Row row in m_rows)
 			{
 				row.Worn = 1 + row.Pieces.FindIndex(p => worn.Exists(w => w.Piece == p));
@@ -187,6 +190,7 @@ namespace CharacterCreator
 			public List<Clothes.Piece> Pieces;
 			public MyGuiControlCombobox List;
 			public MyGuiControlButton Colours;
+			public bool IsAlways;       // something is always worn here, so there is no "Nothing"
 			public int Worn;            // the entry that is worn, as when it is baked: 0 for nothing, then the pieces
 		}
 	}

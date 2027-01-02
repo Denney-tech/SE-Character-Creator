@@ -44,6 +44,7 @@ import extras_clothes  # noqa: E402
 import kit  # noqa: E402
 import look  # noqa: E402
 import textures  # noqa: E402
+import clothes_cut  # noqa: E402
 import clothes_weave  # noqa: E402
 from clothes_items import CLOTHES  # noqa: E402
 from clothes_zones import ALL, MARKS, METAL, ZONES  # noqa: E402
@@ -98,6 +99,7 @@ class Ground:
     """A kit's base body: all of MakeHuman's points, and the bones its skin goes with."""
 
     def __init__(self, folder, sample):
+        self.folder = folder
         self.points = cage.points(sample)                   # game space
         self.blender = np.c_[-self.points[:, 0], self.points[:, 2], self.points[:, 1]]
         pos, _, parts, _, order, _ = kit.read_model(os.path.join(folder, "Template.mwm"), tempfile.mkdtemp())
@@ -163,14 +165,19 @@ def ties_of(clothes, name):
 
 def piece(item, clothes, ground):
     """The item on the base body: points, their ties, triangles of (point, uv), uvs."""
-    folder = folder_of(clothes, item["item"])
-    at, faces, uvs = look.fitted(folder, item["item"], ground.blender, None if item.get("page") else item.get("licence", "CC0"))
-    faces = np.array(faces)
+    own = item["item"] in clothes_cut.CUTS
+    if own:
+        at, tie, share, faces, uvs = clothes_cut.piece(item["item"], ground.folder, ground)
+    else:
+        folder = folder_of(clothes, item["item"])
+        at, faces, uvs = look.fitted(folder, item["item"], ground.blender, None if item.get("page") else item.get("states", item.get("licence", "CC0")))
+        faces = np.array(faces)
     if item.get("part"):
         joined = extras.pieces(faces, len(at))[faces[:, 0, 0]]
         low = joined[np.argmin(at[faces[:, :, 0]][:, :, 1].min(1))]
         faces = faces[(joined == low) == (item["part"] == "bottom")]
-    tie, share = ties_of(folder, item["item"])
+    if not own:
+        tie, share = ties_of(folder, item["item"])
     if len(tie) < len(at):
         raise SystemExit("error: %s has points tied to nothing" % item["item"])
     before, most = len(faces), item.get("faces", MAX_FACES)
@@ -552,8 +559,9 @@ def painted_as(item):
 
 def paint(item, clothes, out, faces, uvs, colours):
     """The piece's textures; returns whether parts of it are see-through, how much of each pixel is of which zone, and the zones' colours."""
-    folder = folder_of(clothes, item["item"])
-    d, mat = os.path.join(folder, item["item"]), material(folder, item["item"])
+    own = item["item"] in clothes_cut.CUTS
+    folder = None if own else folder_of(clothes, item["item"])
+    d, mat = ("", {}) if own else (os.path.join(folder, item["item"]), material(folder, item["item"]))
 
     def named(word):
         p = os.path.join(d, mat.get(word, "?"))
@@ -563,7 +571,10 @@ def paint(item, clothes, out, faces, uvs, colours):
     if item.get("picture"):                                 # another item's, made for the same places
         src = os.path.join(folder_of(clothes, item["picture"][0]), *item["picture"])
     size = 64
-    if src:
+    if own:
+        px = clothes_cut.picture()
+        size = len(px)
+    elif src:
         with Image.open(src) as im:
             size = min(LARGEST, 1 << (max(im.size).bit_length() - 1))
         px = mended(picture(src, size), item.get("mend", ()))
@@ -703,6 +714,8 @@ def main(kits, mod, clothes, bases, only, with_textures, more):
             p.set("Hard", str(i["hard"]))
         if i.get("sized"):
             p.set("Sized", "1")
+        if i.get("default"):
+            p.set("Default", "1")
         if i.get("fitted"):
             p.set("Fitted", "1")
         if see:

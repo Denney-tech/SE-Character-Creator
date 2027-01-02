@@ -1,5 +1,5 @@
 """The clothes of the Extras mod (see tools/clothes.py and tools/clothes_items.py). Every item is under CC BY; each has a line in CREDITS."""
-from clothes_items import BOTH, COAT, HIGH, JACKET, LEGS, MEN, PLATES, SHIRT, SHOES, TUCKED, WOMEN, table
+from clothes_items import BOTH, COAT, HIGH, JACKET, LEGS, MEN, PLATES, SHIRT, SHOES, TUCKED, UNDER, WOMEN, table
 
 # the curved seams on the jeans' back pockets, which look like a maker's mark (see mended in tools/clothes.py)
 TIGHT = (
@@ -36,10 +36,45 @@ CLOTHES = table((
     ("x.boots-biker", "mindfront_shoes_biker_boots_female", "Biker boots", "Boots", HIGH, WOMEN, {"gloss": 0.45}),
     ("x.boots-biker-m", "mindfront_shoes_biker_boots_male", "Biker boots", "Boots", HIGH, MEN, {"gloss": 0.45}),
     ("x.boots-winter", "punkduck_winter_boots", "Winter boots", "Boots", HIGH, BOTH),
+    ("x.bikini-top", "mindfront_bikini_01", "Bikini, strapless", "UnderwearTop", UNDER, WOMEN, {"part": "top"}),
+    ("x.bikini-bottom", "mindfront_bikini_01", "Bikini", "Underwear", UNDER, WOMEN, {"part": "bottom"}),
+    ("x.bandeau-top", "punkduck_bandeau_bikini_bra", "Bandeau bikini", "UnderwearTop", UNDER, WOMEN, {"hard": 0.06}),
+    ("x.bandeau-bottom", "punkduck_bandeau_bikini_slip", "Bandeau bikini", "Underwear", UNDER, WOMEN),
+    ("x.halter-top", "punkduck_bikini02_bra", "Halter bikini", "UnderwearTop", UNDER, WOMEN),
+    ("x.halter-bottom", "punkduck_bikini02_slip", "Halter bikini", "Underwear", UNDER, WOMEN),
+    ("x.frill-top", "punkduck_frill_bikini_top", "Frilled bikini", "UnderwearTop", UNDER, WOMEN),
+    ("x.frill-bottom", "punkduck_frill_bikini_bottom", "Frilled bikini", "Underwear", UNDER, WOMEN),
+    ("x.sport-top", "punkduck_sport_bra", "Sports bra", "UnderwearTop", UNDER, WOMEN),
+    ("x.sport-bottom", "punkduck_sport_briefs", "Sports briefs", "Underwear", UNDER, WOMEN),
+    ("x.plain-top", "joepal_plain_bra", "Plain bra", "UnderwearTop", UNDER, WOMEN, {"states": "CC0"}),
+    ("x.briefs-high", "punkduck_shapewear", "High-waisted briefs", "Underwear", UNDER, WOMEN),
+    ("x.swimsuit", "mindfront_f_one-piece_swimsuit_01", "Swimsuit with trim", "Underwear UnderwearTop", UNDER, WOMEN),
+    ("x.swimsuit-plain", "punkduck_one_piece_bikini01", "Plain swimsuit", "Underwear UnderwearTop", UNDER, WOMEN),
+    ("x.trunks-long", "elvs_male_swim_shorts1", "Swim shorts", "Underwear", UNDER, MEN),
+    ("x.trunks-loose", "mindfront_male_swimming_trunks_01", "Loose swimming trunks", "Underwear", UNDER, MEN),
+    ("x.trunks-pattern", "mindfront_male_swimming_trunks_02", "Patterned swimming trunks", "Underwear", UNDER, MEN),
+    ("x.trunks-tied", "mindfront_male_swimming_trunks_03", "Swimming briefs", "Underwear", UNDER, MEN),
 ))
 
 # item: its title, author, page, licence, pack
 CREDITS = {
+    "mindfront_bikini_01": ("F_Bikini_01", "Mindfront (Sweden)", "http://www.makehumancommunity.org/node/336", "CC BY 4.0", "underwear02"),
+    "punkduck_bandeau_bikini_bra": ("bandbikinibra", "punkduck", "http://www.makehumancommunity.org/node/460", "CC BY 3.0", "underwear02"),
+    "punkduck_bandeau_bikini_slip": ("bandbikinislip", "punkduck", "http://www.makehumancommunity.org/node/461", "CC BY 3.0", "underwear02"),
+    "punkduck_bikini02_bra": ("bikinibra2", "punkduck", "http://www.makehumancommunity.org/node/513", "CC BY 3.0", "underwear02"),
+    "punkduck_bikini02_slip": ("bikinislip2", "punkduck", "http://www.makehumancommunity.org/node/514", "CC BY 3.0", "underwear02"),
+    "punkduck_frill_bikini_top": ("frill-bikini-top", "punkduck", "http://www.makehumancommunity.org/node/1505", "CC BY 4.0", "underwear02"),
+    "punkduck_frill_bikini_bottom": ("frill-bikini-bottom", "punkduck", "http://www.makehumancommunity.org/node/1504", "CC BY 4.0", "underwear02"),
+    "punkduck_sport_bra": ("sport-bra01", "punkduck", "http://www.makehumancommunity.org/node/1225", "CC BY 3.0", "underwear02"),
+    "punkduck_sport_briefs": ("sport-briefs01", "punkduck", "http://www.makehumancommunity.org/node/749", "CC BY 3.0", "underwear02"),
+    "joepal_plain_bra": ("plain_bra", "Joel Palmius", "http://www.makehumancommunity.org/node/3384", "CC BY", "underwear03"),
+    "punkduck_shapewear": ("shapewear", "punkduck", "http://www.makehumancommunity.org/node/555", "CC BY 3.0", "underwear03"),
+    "mindfront_f_one-piece_swimsuit_01": ("F_One-piece_Swimsuit_01", "Mindfront (Sweden)", "http://www.makehumancommunity.org/node/331", "CC BY 4.0", "underwear03"),
+    "punkduck_one_piece_bikini01": ("OnePieceBikini01", "punkduck", "http://www.makehumancommunity.org/node/1483", "CC BY 4.0", "underwear03"),
+    "elvs_male_swim_shorts1": ("elvs_male_shorts1", "Elvaerwyn", "http://www.makehumancommunity.org/node/1321", "CC BY", "pants03"),
+    "mindfront_male_swimming_trunks_01": ("M_Swimming_trunks_01", "Mindfront (Sweden)", "http://www.makehumancommunity.org/node/329", "CC BY 4.0", "pants03"),
+    "mindfront_male_swimming_trunks_02": ("M_Swimming_trunks_02", "Mindfront (Sweden)", "http://www.makehumancommunity.org/node/340", "CC BY 4.0", "pants03"),
+    "mindfront_male_swimming_trunks_03": ("M_Swimming_trunks_03", "Mindfront (Sweden)", "http://www.makehumancommunity.org/node/851", "CC BY 4.0", "pants03"),
     "punkduck_female_tight_jeans": ("Tightjeans", "punkduck", "http://www.makehumancommunity.org/node/391", "CC BY 3.0", "pants02"),
     "punkduck_male_classic_jeans": ("male-classic-jeans", "punkduck", "http://www.makehumancommunity.org/node/1655", "CC BY 4.0", "pants02"),
     "mindfront_male_trousers_1": ("M_Trousers_01", "Mindfront (Sweden)", "http://www.makehumancommunity.org/node/746", "CC BY 4.0", "pants02"),

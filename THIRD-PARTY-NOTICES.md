@@ -47,14 +47,14 @@ files. The plugin uses the assemblies of the player's own installed copy, and it
 - The Viking beard and Viking moustache by Rehman Polanski (CC0), from the MakeHuman community's
   [Bodyparts 05](https://static.makehumancommunity.org/assets/assetpacks/bodyparts05.html) pack.
 - The main mod's clothes (CC0; listed in [tools/clothes_items.py](tools/clothes_items.py)): MakeHuman's own, and community items by
-  Cortu, MRT, MatCreator and Rehman Polanski, from the [asset packs](https://static.makehumancommunity.org/assets/assetpacks.html).
+  Cortu, MRT, MatCreator, Rehman Polanski and wolgade, from the [asset packs](https://static.makehumancommunity.org/assets/assetpacks.html).
 
 ## In the Extras mod only
 
 These MakeHuman community items are shared under Creative Commons Attribution, not under this project's licence. They were
 changed: fitted to our characters, some thinned or with clips and ornaments left out. The hair's pictures were turned into grey
 maps that take the chosen hair colour, the clothes' were made smaller and cut to what shows, the coveralls' replaced by a plain
-colour, the curved seams on the jeans' back pockets and makers' names on labels, buttons and shoes taken out; low crotches were raised
+colour, the curved seams on the jeans' back pockets and makers' names on labels, buttons, waistbands and shoes taken out; low crotches were raised
 and shoes' soles made level. Players can change the clothes' colours. The authors don't endorse this project. "CC BY" without a version
 is how the author states it; the current licence text is at <https://creativecommons.org/licenses/by/4.0/>.
 
@@ -107,3 +107,20 @@ is how the author states it; the current licence text is at <https://creativecom
 | Biker boots (women's) | [Shoes_Biker_Boots_female](http://www.makehumancommunity.org/node/623) | Mindfront (Sweden) | CC BY 4.0 | [shoes03](https://static.makehumancommunity.org/assets/assetpacks/shoes03.html) |
 | Biker boots (men's) | [Shoes_Biker_Boots_male](http://www.makehumancommunity.org/node/624) | Mindfront (Sweden) | CC BY 4.0 | [shoes03](https://static.makehumancommunity.org/assets/assetpacks/shoes03.html) |
 | Winter boots | [WinterBoots](http://www.makehumancommunity.org/node/444) | punkduck | CC BY 3.0 | [shoes03](https://static.makehumancommunity.org/assets/assetpacks/shoes03.html) |
+| Bikini, strapless | [F_Bikini_01](http://www.makehumancommunity.org/node/336) | Mindfront (Sweden) | CC BY 4.0 | [underwear02](https://static.makehumancommunity.org/assets/assetpacks/underwear02.html) |
+| Bandeau bikini | [bandbikinibra](http://www.makehumancommunity.org/node/460) | punkduck | CC BY 3.0 | [underwear02](https://static.makehumancommunity.org/assets/assetpacks/underwear02.html) |
+| Bandeau bikini | [bandbikinislip](http://www.makehumancommunity.org/node/461) | punkduck | CC BY 3.0 | [underwear02](https://static.makehumancommunity.org/assets/assetpacks/underwear02.html) |
+| Halter bikini | [bikinibra2](http://www.makehumancommunity.org/node/513) | punkduck | CC BY 3.0 | [underwear02](https://static.makehumancommunity.org/assets/assetpacks/underwear02.html) |
+| Halter bikini | [bikinislip2](http://www.makehumancommunity.org/node/514) | punkduck | CC BY 3.0 | [underwear02](https://static.makehumancommunity.org/assets/assetpacks/underwear02.html) |
+| Frilled bikini | [frill-bikini-top](http://www.makehumancommunity.org/node/1505) | punkduck | CC BY 4.0 | [underwear02](https://static.makehumancommunity.org/assets/assetpacks/underwear02.html) |
+| Frilled bikini | [frill-bikini-bottom](http://www.makehumancommunity.org/node/1504) | punkduck | CC BY 4.0 | [underwear02](https://static.makehumancommunity.org/assets/assetpacks/underwear02.html) |
+| Sports bra | [sport-bra01](http://www.makehumancommunity.org/node/1225) | punkduck | CC BY 3.0 | [underwear02](https://static.makehumancommunity.org/assets/assetpacks/underwear02.html) |
+| Sports briefs | [sport-briefs01](http://www.makehumancommunity.org/node/749) | punkduck | CC BY 3.0 | [underwear02](https://static.makehumancommunity.org/assets/assetpacks/underwear02.html) |
+| Plain bra | [plain_bra](http://www.makehumancommunity.org/node/3384) | Joel Palmius | CC BY | [underwear03](https://static.makehumancommunity.org/assets/assetpacks/underwear03.html) |
+| High-waisted briefs | [shapewear](http://www.makehumancommunity.org/node/555) | punkduck | CC BY 3.0 | [underwear03](https://static.makehumancommunity.org/assets/assetpacks/underwear03.html) |
+| Swimsuit with trim | [F_One-piece_Swimsuit_01](http://www.makehumancommunity.org/node/331) | Mindfront (Sweden) | CC BY 4.0 | [underwear03](https://static.makehumancommunity.org/assets/assetpacks/underwear03.html) |
+| Plain swimsuit | [OnePieceBikini01](http://www.makehumancommunity.org/node/1483) | punkduck | CC BY 4.0 | [underwear03](https://static.makehumancommunity.org/assets/assetpacks/underwear03.html) |
+| Swim shorts | [elvs_male_shorts1](http://www.makehumancommunity.org/node/1321) | Elvaerwyn | CC BY | [pants03](https://static.makehumancommunity.org/assets/assetpacks/pants03.html) |
+| Loose swimming trunks | [M_Swimming_trunks_01](http://www.makehumancommunity.org/node/329) | Mindfront (Sweden) | CC BY 4.0 | [pants03](https://static.makehumancommunity.org/assets/assetpacks/pants03.html) |
+| Patterned swimming trunks | [M_Swimming_trunks_02](http://www.makehumancommunity.org/node/340) | Mindfront (Sweden) | CC BY 4.0 | [pants03](https://static.makehumancommunity.org/assets/assetpacks/pants03.html) |
+| Swimming briefs | [M_Swimming_trunks_03](http://www.makehumancommunity.org/node/851) | Mindfront (Sweden) | CC BY 4.0 | [pants03](https://static.makehumancommunity.org/assets/assetpacks/pants03.html) |

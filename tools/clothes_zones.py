@@ -28,6 +28,7 @@ VEST = ({"main": ("Webbing", CLOTH), "pouches": ("Pouches", CLOTH), "ground": ("
         [(ALL, "pouches")]
         + [(r, [("ground", (15, 16, 15)), ("main", (113, 114, 73)), ("main", (129, 132, 87))]) for r in ((0.22, 0, 0.78, 0.30), (0.34, 0.30, 0.65, 1), (0.26, 0.70, 0.72, 1))]
         + [((0, 0.34, 0.30, 0.53), None), ((0.69, 0.30, 1, 0.47), None), ((0, 0, 0.22, 0.17), None)])
+OWN = {"main": ("Cloth", CLOTH), "band": ("Waistband", CLOTH)}, [(ALL, "main"), ((0, 0, 1, 0.055), "band")]
 RESCUE = {"main": ("Cloth", CLOTH), "stripe": ("Bands", CLOTH)}, [(ALL, "main"), ((0.47, 0.03, 0.88, 0.13), "stripe")]
 
 ZONES = {
@@ -85,7 +86,32 @@ ZONES = {
     "toigo_shift_dress": plain("Cloth"),
     "toigo_tiered_mini_skirt": plain("Cloth"),
     "toigo_wool_pants": plain("Wool"),
+    "wolgade_female_top_01": plain("Cloth"),
+    "wolgade_female_panties_01": plain("Cloth"),
+    "own_boxers": OWN,
+    "own_trunks_short": OWN,
+    "own_briefs": OWN,
+    "own_shorts_high": OWN,
     # the Extras mod's
+    "mindfront_bikini_01": ({"main": ("Cloth", CLOTH), "second": ("Panels", CLOTH)}, [(ALL, [("main", (33, 33, 33)), ("second", (186, 174, 106))])]),
+    "punkduck_bandeau_bikini_bra": ({"main": ("Cloth", CLOTH), "second": ("Spots", CLOTH), "straps": ("Straps", LEATHER), "metal": ("Buckles", METAL)},
+        [(ALL, [("main", (0, 104, 178)), ("second", (170, 112, 92))]), ((0.49, 0, 0.655, 0.18), "straps"), ((0.655, 0, 0.79, 0.16), "metal")]),
+    "punkduck_bandeau_bikini_slip": ({"main": ("Cloth", CLOTH), "second": ("Spots", CLOTH), "straps": ("Straps", LEATHER), "metal": ("Buckles", METAL)},
+        [(ALL, [("main", (0, 104, 178)), ("second", (170, 112, 92))]), ((0.06, 0.31, 0.19, 0.80), "straps"), ((0.81, 0.03, 0.94, 0.53), "straps"), ((0.82, 0.54, 1, 0.76), "metal")]),
+    "punkduck_bikini02_bra": plain("Cloth"),
+    "punkduck_bikini02_slip": plain("Cloth"),
+    "punkduck_frill_bikini_top": plain("Cloth"),
+    "punkduck_frill_bikini_bottom": plain("Cloth"),
+    "punkduck_sport_bra": plain("Cloth"),
+    "punkduck_sport_briefs": plain("Cloth"),
+    "joepal_plain_bra": plain("Cloth"),
+    "punkduck_shapewear": ({"main": ("Cloth", CLOTH), "second": ("Pattern", CLOTH)}, [(ALL, [("main", (232, 28, 110)), ("second", (22, 2, 12))])]),
+    "mindfront_f_one_piece_swimsuit_01": ({"main": ("Cloth", CLOTH), "trim": ("Trim", CLOTH)}, [(ALL, [("main", (230, 138, 0)), ("trim", (12, 12, 12))])]),
+    "punkduck_one_piece_bikini01": plain("Cloth"),
+    "elvs_male_swim_shorts1": plain("Cloth"),
+    "mindfront_male_swimming_trunks_01": plain("Cloth"),
+    "mindfront_male_swimming_trunks_02": plain("Cloth"),
+    "mindfront_male_swimming_trunks_03": plain("Cloth"),
     "drednicolson_short_tail_camo_tee": ({"main": ("First colour", CLOTH), "second": ("Second colour", CLOTH), "third": ("Third colour", CLOTH)},
                                          [(ALL, [("main", (48, 45, 17)), ("second", (39, 51, 14)), ("third", (61, 52, 20))])]),
     "elvs_emt_uniform_pants_female": RESCUE,
@@ -126,6 +152,8 @@ ZONES = {
 
 # names and signs on the pictures, covered with what is round them: a box, and the mark's own colour, or None for all that is in the box
 MARKS = {
+    "punkduck_sport_bra": (((0.415, 0.12, 0.505, 0.225), None), ((0.755, 0.04, 0.80, 0.80), None)),
+    "punkduck_sport_briefs": (((0, 0, 1, 0.30), (25, 25, 25)),),
     "punkduck_running_shoes_01_gloss0.35": (((0.18, 0.86, 0.82, 1), (193, 180, 42)), ((0.87, 0.14, 0.96, 0.22), (193, 180, 42)),
                                             ((0.355, 0.49, 0.405, 0.63), (40, 40, 45)), ((0.58, 0.49, 0.625, 0.63), (40, 40, 45))),
     "punkduck_male_classic_jeans": (((0.005, 0.395, 0.130, 0.500), None), ((0.045, 0.508, 0.128, 0.585), None)),
