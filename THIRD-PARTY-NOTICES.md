@@ -34,8 +34,9 @@ SOFTWARE.
 
 ## Space Engineers
 
-Space Engineers, its code and its assets belong to Keen Software House. This repository contains none of the game's
-files. The plugin uses the assemblies of the player's own installed copy, and its use with the game is subject to the
+Space Engineers, its code and its assets belong to Keen Software House. Parts of
+`Mod/Data/Characters.sbc` are modified from the game's own character definitions. They remain Keen's and aren't covered by the
+MIT License. This repository contains no other game files. The plugin uses the assemblies of the player's own installed copy, and its use with the game is subject to the
 [Space Engineers EULA](https://www.spaceengineersgame.com/eula/).
 
 ## Used, not included
