@@ -21,6 +21,7 @@ slider; its bone weights come from the skin nearest to it. ClientPlugin/Cloth.cs
   (MakeHuman's number), ties x float32 share, 4 x byte bone, 4 x float32 weight; per corner: int32 point, 3 float32 normal,
   3 float32 tangent, 3 float32 binormal, 2 float32 uv; indices x int32 (corners, wound as the game's)
 """
+import argparse
 import gzip
 import os
 import re
@@ -749,26 +750,21 @@ class Item(dict):
         return hash(self["id"])
 
 
-def take(args, name):
-    """What follows an option, both taken out of args; None without the option."""
-    if name not in args:
-        return None
-    k = args.index(name)
-    if k + 1 == len(args) or not args[k + 1] or args[k + 1].startswith("--"):
-        raise SystemExit("error: %s needs a value\n%s" % (name, __doc__))
-    value = args[k + 1]
-    del args[k:k + 2]
-    return value
+def value(text):
+    if not text:
+        raise argparse.ArgumentTypeError("is empty")
+    return text
 
 
 if __name__ == "__main__":
-    args = sys.argv[1:]
-    only = take(args, "--only")
-    chosen = set(only.split(",")) if only else None
-    clothes_weave.FABRICS = take(args, "--fabrics")
-    full = "--no-textures" not in args
-    by = "--extras" in args
-    args = [a for a in args if a not in ("--no-textures", "--extras")]
-    if len(args) < 4:
-        raise SystemExit(__doc__)
-    main(args[0], args[1], args[2], args[3:], chosen, full, by)
+    cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    for name in ("kits", "mod", "clothes"):
+        cli.add_argument(name, type=value)
+    cli.add_argument("bases", nargs="+", type=value, metavar="KIT=BASE")
+    cli.add_argument("--only", type=value, metavar="ID,ID")
+    cli.add_argument("--fabrics", type=value, metavar="FOLDER")
+    cli.add_argument("--no-textures", action="store_true")
+    cli.add_argument("--extras", action="store_true")
+    args = cli.parse_intermixed_args()
+    clothes_weave.FABRICS = args.fabrics
+    main(args.kits, args.mod, args.clothes, args.bases, set(args.only.split(",")) if args.only else None, not args.no_textures, args.extras)
